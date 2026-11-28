@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.9.0 (2026-11-28)
+- Added `zal-origin`: top-level operating protocol that routes the creation stack (zal -> pre-genesis -> apeiron-omega -> genesis-architect -> sasan-master), with a real-capability audit, the nine-step genesis cycle plus abandonment criteria, twelve roles, the four states of missing information, the four kinds of impossible, and versioned architecture with rollback.
+
 ## 1.8.0 (2026-11-28)
 - Added `pre-genesis`: the layer before a problem exists — question genesis, blind-spot analysis, language and notation genesis, alternative logics, inference from traces, and the substrate rule.
 

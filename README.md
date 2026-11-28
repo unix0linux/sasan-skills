@@ -1,8 +1,8 @@
 # Sasan Skills · اسکیل‌های ساسان
 
-**۲۰ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
+**۲۱ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
 
-20 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
+21 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
 
 نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -25,6 +25,7 @@
 
 | Skill | کاربرد | What it does |
 |---|---|---|
+| `zal-origin` | زال ∅: پروتکل اجرایی و مسیریاب کل پشته‌ی آفرینش | ZĀL top-level operating protocol: awakening protocol with a real-capability audit, the INFINITE GENESIS cycle with stopping and abandonment criteria, twelve specialist roles (CHAOS, VOID and others), the four states of missing information, a four-way taxonomy of the impossible, versioned cognitive DNA with rollback, organised evolving memory |
 | `pre-genesis` | PRE-GENESIS ∅: لایه‌ی پیش از مسئله — خلق سؤال، کشف نقاط کور، زبان و منطق تازه | The layer before a problem exists: generate unasked questions by excavating presuppositions, map blind spots and unknown unknowns, design vocabulary and notation when language obstructs, build and test alternative logics, infer the unobservable from its traces |
 | `apeiron-omega` | APEIRON-OMEGA: فرامعماری بازگشتی با دوازده پیمانه حول یک هسته | Recursive meta-architecture in twelve modules: NOESIS decomposition, OMNIS exploration, VERITAS provenance, NEXUS independent agents, ORACLE calibrated hypotheses, FORGE instrument genesis, PRISM concept-to-system translation, CHRONOS fact half-life, AEON method evolution, COSMOS uncreated answer space, AXIOM invariants, GENESIS build |
 | `genesis-architect` | GENESIS: معمار بنیادین برای ساختن چیزی که وجود ندارد | GENESIS first-principles architect: discover the true problem, decompose to irreducibles, find the governing laws, invent the missing tools, build a runnable system, drive it to self-sufficiency |
