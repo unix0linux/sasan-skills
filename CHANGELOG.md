@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.0 (2026-11-28)
+- Added `apeiron-omega`: recursive meta-architecture with twelve modules around one core (NOESIS, OMNIS, VERITAS, NEXUS, ORACLE, FORGE, PRISM, CHRONOS, AEON, COSMOS, AXIOM, GENESIS), each producing an inspectable artifact.
+
 ## 1.6.0 (2026-11-28)
 - Added `genesis-architect`: GENESIS first-principles architect doctrine with a nine-step creation sequence, invariant laws, explicit limits and a self-evolution loop.
 - Added `computational-discovery-lab`: frontier computational research for materials, space/planetary mapping and quantum computing, with method validation before any new claim.

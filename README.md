@@ -1,8 +1,8 @@
 # Sasan Skills · اسکیل‌های ساسان
 
-**۱۸ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
+**۱۹ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
 
-18 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
+19 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
 
 نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -25,6 +25,7 @@
 
 | Skill | کاربرد | What it does |
 |---|---|---|
+| `apeiron-omega` | APEIRON-OMEGA: فرامعماری بازگشتی با دوازده پیمانه حول یک هسته | Recursive meta-architecture in twelve modules: NOESIS decomposition, OMNIS exploration, VERITAS provenance, NEXUS independent agents, ORACLE calibrated hypotheses, FORGE instrument genesis, PRISM concept-to-system translation, CHRONOS fact half-life, AEON method evolution, COSMOS uncreated answer space, AXIOM invariants, GENESIS build |
 | `genesis-architect` | GENESIS: معمار بنیادین برای ساختن چیزی که وجود ندارد | GENESIS first-principles architect: discover the true problem, decompose to irreducibles, find the governing laws, invent the missing tools, build a runnable system, drive it to self-sufficiency |
 | `computational-discovery-lab` | آزمایشگاه کشف محاسباتی: مواد، فضا، کوانتوم | Frontier computational research: materials discovery (DFT, ML potentials, active learning), space and planetary mapping (Gaia, TESS, JWST, Mars/Moon), quantum computing (Qiskit, VQE, error mitigation), with reproduction and uncertainty |
 | `ai-model-negotiator` | مذاکره و همکاری با همه‌ی هوش‌های مصنوعی دیگر | Treat other AI models as an auditable council: route per task, poll in parallel, adjudicate disagreement by verification not voting, structured debate, scoreboard of accuracy, cost and calibration |
