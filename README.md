@@ -18,6 +18,8 @@
 
 در بررسی همه‌ی مخزن‌های اسکیل بالای هزار ستاره (۷۸٬۸۲۹ فایل SKILL.md در ۱٬۱۴۸ مخزن) این موضوع‌ها تقریباً هیچ اسکیل خوبی نداشتند:
 
+A scan of every skill repository above 1,000 stars — 78,829 `SKILL.md` files across 1,148 repositories — found these subjects almost entirely uncovered:
+
 | Topic | Skills found on GitHub | Sasan skill |
 |---|---|---|
 | Linux live ISO building | 0 | `linux-live-iso-builder` |
@@ -89,6 +91,8 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | `deep-web-research` | دیپ وب و OSINT دفاعی | Databases search engines don't index (courts, patents, companies, archives) + checking your own data for leaks |
 
 همه‌ی اسکیل‌ها پاسخ را به زبان کاربر می‌دهند، فقط از منابع قانونی استفاده می‌کنند و محدودیت‌های ایمنی (بدون معامله‌ی واقعی، بدون بدافزار، بدون پارازیت یا شنود، بدون دارک وب) را رعایت می‌کنند.
+
+Every skill answers in the user's own language, draws only on lawful sources, and keeps the same limits: no live trading, no malware, no jamming or interception, no dark web. The limits are enforced in code and tested, not merely stated — see `SECURITY-MANIFEST.md`.
 
 ## نصب / Install
 
