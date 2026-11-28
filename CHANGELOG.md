@@ -1,5 +1,15 @@
 # Changelog
 
+## Not adopted — monthly measured run (2026-11-28): plugin release gate
+**Verdict: INCONCLUSIVE, so nothing was adopted.** Against the current 15-case baseline (`baseline.v2.json`, miras-2.0.0) the score went 2.504 -> 2.516: 1 better, 0 worse, sign test p = 1.000. Scores are in `tools/bench/candidate.plugincheck.json`. No version bump.
+
+- **What was tried:** `tools/plugincheck.py`, a release gate. It runs the real install path in a throwaway `CLAUDE_CONFIG_DIR`: `claude plugin validate`, `marketplace add`, `install` and `details`. It checks that the versions agree across plugin.json, the marketplace entry, the marketplace metadata and the CHANGELOG, that the two copies of the description match, that the claimed skill count equals `skills/`, and that every frontmatter parses with `yaml.safe_load`. It passed 8/8 labelled defect fixtures. One of those fixtures caught a regex bug in the tool itself while it was being built.
+- **What it was expected to improve:** testability across the stack (1.79 in v1). **What changed:** only `plugin-marketplace-publish`, testability 2 -> 3. The install path was executed end to end for the first time and exited 0 at every step. No other frozen case covers release integrity, so one change can move at most one case. A sign test cannot reach significance from a single case.
+- **Why the literal comparison against `baseline.v1.json` was not obeyed:** it returns ADOPT (2.182 -> 2.516, 7 better, p = 0.016). Six of those seven gains come from 2.0.0, which was already measured and adopted. Crediting them to this round would be misattribution. A comparison has to be made against the baseline currently in force.
+- **Real defect found and left unfixed (because the change was not adopted):** the shipped description says "22 expert agent skills" and "Seven runnable validators". `claude plugin details sasan-skills@sasan-skills` shows **Skills (26)**, and `tools/run_all_tests.sh` runs 24 suites. Anyone can reproduce this with the commands above. It is a one-line correction for the owner to approve.
+- **Other observations:** `awaken_check.py` failed in a fresh container with `ModuleNotFoundError: astropy`. It passed 6/6 after `pip install astropy numpy sympy`. The repo declares no Python dependencies, so the check is not reproducible from a clean checkout. After that, `run_all_tests.sh` passed 24/24, and `organ_audit.py` reported 30/30 COVERED.
+- **Lesson for the method:** the four cases this task names as weakest (world-libraries, topic-regex, agent-swarm, space-numbers) are no longer the weakest. They now score 2.33-2.67. The frozen 15-case set has saturated on single changes. The weakest open cases are `forecast-calibration` (1.67) and `multi-model-adjudication` (1.83) in benchmark v2. Either the scheduled task should compare against `baseline.v3.json`, or the benchmark needs a v3 with release-integrity and dependency cases.
+
 ## 3.1.0 (2026-11-29) — every design-only skill now has a tool
 Sixteen skills were documentation with no runnable backing. All sixteen now ship a tool with its own self test, and **every one of them caught a real defect while being built**.
 
