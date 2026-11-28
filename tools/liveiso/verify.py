@@ -1,0 +1,59 @@
+"""Prove a live ISO is bootable instead of asserting it.
+
+Builds a minimal hybrid ISO, checks its El Torito catalogue really carries both a
+BIOS and a UEFI boot image, then boots it in QEMU over serial and requires the
+marker to appear. An ISO that was never booted is a file, not a live CD.
+
+  python3 verify.py [--iso path]      verify an existing ISO instead of building one
+"""
+import argparse, os, re, shutil, subprocess, sys, tempfile
+
+MARKER = "MIRAS-LIVE-ISO-BOOT-OK"
+NEEDED = ("grub-mkrescue", "xorriso", "qemu-system-x86_64")
+
+def missing():
+    return [t for t in NEEDED if shutil.which(t) is None]
+
+def eltorito(iso):
+    out = subprocess.run(["xorriso", "-indev", iso, "-report_el_torito", "plain"],
+                         capture_output=True, text=True).stdout
+    plat = set(re.findall(r"El Torito boot img :\s+\d+\s+(\w+)", out))
+    return plat, out
+
+def boot(iso, seconds=120):
+    cmd = ["qemu-system-x86_64", "-m", "256", "-cdrom", iso, "-boot", "d",
+           "-nographic", "-serial", "mon:stdio", "-display", "none"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=seconds, errors="replace")
+        return r.stdout + r.stderr
+    except subprocess.TimeoutExpired as e:
+        return (e.stdout or b"").decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("--iso"); a = ap.parse_args()
+    miss = missing()
+    if miss:
+        print("SKIP: missing tools:", ", ".join(miss)); return 77   # not a failure, an unmet precondition
+    tmp = None
+    iso = a.iso
+    if not iso:
+        tmp = tempfile.mkdtemp(); iso = os.path.join(tmp, "miras-live.iso")
+        here = os.path.dirname(os.path.abspath(__file__))
+        subprocess.run([os.path.join(here, "build_min.sh"), iso], check=True)
+    checks = []
+    checks.append(("ISO exists and is non-trivial", os.path.getsize(iso) > 1_000_000))
+    plat, raw = eltorito(iso)
+    checks.append(("El Torito has a BIOS boot image", "BIOS" in plat))
+    checks.append(("El Torito has a UEFI boot image", "UEFI" in plat))
+    log = boot(iso)
+    checks.append(("GRUB started under QEMU", "GNU GRUB" in log))
+    checks.append((f"default entry ran and printed {MARKER}", MARKER in log))
+    w = max(len(c[0]) for c in checks)
+    for name, ok in checks:
+        print(f"{name.ljust(w)} | {'PASS' if ok else 'FAIL'}")
+    good = sum(1 for _, ok in checks if ok)
+    print(f"\n{good}/{len(checks)} checks passed  (iso: {os.path.getsize(iso)//1024} KiB)")
+    if tmp: shutil.rmtree(tmp, ignore_errors=True)
+    return 0 if good == len(checks) else 1
+
+if __name__ == "__main__": sys.exit(main())

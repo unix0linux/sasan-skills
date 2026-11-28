@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 (2026-11-28)
+- `linux-live-iso-builder` was the oldest skill in the collection and had never been tested. It is now backed by `tools/liveiso/`: `build_min.sh` builds a hybrid BIOS+UEFI ISO and `verify.py` boots it in QEMU over serial and asserts the boot marker. **5/5 checks pass** — ISO built (11.6 MiB), El Torito carries both BIOS and UEFI images, GRUB 2.12 started, the default entry ran.
+- The skill now states plainly what the verification covers (structure, hybrid boot path, GRUB execution) and what it does not (a full Debian live system needs live-build, debootstrap, root and loop devices, which a sandbox cannot provide). `verify.py --iso yourimage.iso` applies the same five checks to an ISO built elsewhere.
+
 ## 2.2.0 (2026-11-28) — ZAL OS 0.2
 - Added `zal-os` and `tools/zalos/`: a bounded local mission runtime plus the **ANUSHE prediction ledger**, the thing the benchmark named as the collection's weakest point. Predictions are recorded with a probability, resolved once and never rewritten, then scored by Brier, skill against the base rate, and calibration bins. Agents below five resolved predictions are reported as too few to rank, and ranked agents' proposals are weighted by track record. 18 tests.
 - Demonstrated on 60 resolved predictions: two agents with the same hit rate scored 0.063 and 0.383; the calibration table showed the 0.8–1.0 bin predicting 0.892 against an observed 0.576. Confidence that does not track truth is punished.

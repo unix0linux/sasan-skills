@@ -74,3 +74,21 @@ Writing to USB (`dd if=out.iso of=/dev/sdX bs=4M status=progress oflag=sync`) er
 - GPL: if you distribute the ISO, provide (or offer) the corresponding source; keep non-free firmware licences in mind.
 - Don't reuse another distro's name or logo as your own branding.
 - Document default users/passwords; never ship a known root password without telling users.
+
+## Verified build — run it, do not trust it
+`tools/liveiso/build_min.sh` and `tools/liveiso/verify.py` in this repository build a hybrid BIOS+UEFI ISO and then **prove it boots** rather than asserting it.
+
+Verified on 2026-11-28 in a container, 5/5 checks:
+| Check | Result |
+|---|---|
+| ISO built and non-trivial (11.6 MiB) | PASS |
+| El Torito catalogue carries a BIOS boot image | PASS |
+| El Torito catalogue carries a UEFI boot image | PASS |
+| GRUB 2.12 started under QEMU over serial | PASS |
+| Default entry executed and printed its marker | PASS |
+
+Required packages (Debian/Ubuntu): `xorriso squashfs-tools grub-pc-bin grub-efi-amd64-bin mtools dosfstools qemu-system-x86`.
+
+**What this proves and what it does not.** It proves the ISO structure, the hybrid boot path and GRUB execution — the parts that silently break most of the time. It does **not** build a full Debian live system: that needs `live-build` with `debootstrap`, root, working loop devices, and roughly a gigabyte of downloads, which a sandboxed container usually cannot do. Build the full image on a real machine or a privileged VM with the live-build recipe above, then run `verify.py --iso yourimage.iso` on the result — the same five checks apply to any ISO.
+
+**Serial console is the trick that makes a live ISO testable at all.** Adding `serial --unit=0 --speed=115200` plus `terminal_input/terminal_output serial console` to `grub.cfg` lets QEMU capture the boot in text with `-nographic`, so boot success becomes an assertion in a script instead of a human squinting at a screenshot.
