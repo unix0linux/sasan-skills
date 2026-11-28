@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.0 (2026-11-29) — ZAL OS 1.0-alpha boots
+- **`PROFILE=zalos` builds a bootable image that reaches the operator interface**, not a login prompt. Verified 9/9 in QEMU: hybrid BIOS+UEFI, squashfs+overlay root, ZAL-CORE status on the console, **11/11 organs active**, and the question the specification asks for — «چه چیزی می‌خواهید خلق شود؟».
+- Added `zalos/zalcore.py` (ZAL-CORE): the operator interface and mission router. It reports only the organs whose tools are actually installed, each with its evidence, and prints ABSENT for the rest. A path typo was caught by exactly this during the build.
+- Added `tools/run_all_tests.sh` (ZAL-TEST-SUITE): one command, **11 suites, 11 passing**.
+- Added `SECURITY-MANIFEST.md`: fifteen limits enforced in code with their tests, the limits that depend on the operator, what is deliberately absent, and the known weaknesses — including the ones that do not work.
+- Added `--mode zalos` to the image verifier.
+- Against the full ZAL OS specification this is an **alpha** and is labelled one. Not delivered: ARM64, a graphical environment, per-agent isolation, declarative rebuild, distributed continuity.
+
 ## 2.7.0 (2026-11-29) — KAVEH, and an honest inventory
 - Added `tools/inventory.py`, which does what the ZAL OS specification asks for before any further building: separate implemented capabilities from described ones. **Result: 25 components, 5 verified, 4 implemented, 16 design only — 64% of the collection is documentation.** That number now decides what gets built next.
 - Added `kaveh` with `tools/kaveh.py`, built as a tool rather than a 26th document. It identifies formats by magic, parses the ELF header, section table and `DT_NEEDED` dependencies from first principles, computes Shannon entropy per section to detect packed or encrypted regions, and classifies extracted strings. Executes nothing it analyses.

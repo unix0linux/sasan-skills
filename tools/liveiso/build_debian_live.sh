@@ -9,7 +9,7 @@
 set -eu
 OUT="${1:-miras-debian-live.iso}"; ROOTFS="${2:-}"; LABEL="${3:-MIRAS}"
 SUITE="${SUITE:-bookworm}"; MIRROR="${MIRROR:-http://deb.debian.org/debian}"
-PROFILE="${PROFILE:-plain}"          # plain | privacy  (privacy = amnesic, Tor-routed, LUKS persistence)
+PROFILE="${PROFILE:-plain}"          # plain | privacy | zalos  (privacy = amnesic, Tor-routed, LUKS persistence)
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 2; }
 for t in mksquashfs grub-mkrescue cpio gzip zstd; do
   command -v "$t" >/dev/null || { echo "missing: $t"; exit 2; }
@@ -327,6 +327,49 @@ U
     > "$ROOTFS/etc/motd"
 fi
 
+
+# ---------- zalos profile: install ZAL-CORE and every organ into the image ----------
+if [ "$PROFILE" = zalos ]; then
+  echo "[build] installing ZAL-CORE and the organs"
+  REPO="${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}"
+  mkdir -p "$ROOTFS/opt/zal" "$ROOTFS/var/lib/zal"
+  cp -a "$REPO/tools" "$ROOTFS/opt/zal/" 2>/dev/null || true
+  cp -a "$REPO/zalos/zalcore.py" "$ROOTFS/opt/zal/" 2>/dev/null || true
+  cp -a "$REPO/skills" "$ROOTFS/opt/zal/" 2>/dev/null || true
+  cp -a "$REPO/SECURITY-MANIFEST.md" "$REPO/README.md" "$ROOTFS/opt/zal/" 2>/dev/null || true
+  printf '#!/bin/sh\nexec python3 /opt/zal/zalcore.py "$@"\n' > "$ROOTFS/usr/local/bin/zal"
+  chmod +x "$ROOTFS/usr/local/bin/zal"
+  # show the real organ status on every boot, on the console
+  cat > "$ROOTFS/etc/systemd/system/zal-core.service" <<'U'
+[Unit]
+Description=ZAL-CORE status
+After=multi-user.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/zal/zalcore.py --status
+StandardOutput=journal+console
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+U
+  mkdir -p "$ROOTFS/etc/systemd/system/multi-user.target.wants"
+  ln -sf ../zal-core.service "$ROOTFS/etc/systemd/system/multi-user.target.wants/zal-core.service"
+  # the operator interface comes up on the console instead of a bare login
+  mkdir -p "$ROOTFS/etc/systemd/system/serial-getty@ttyS0.service.d" \
+           "$ROOTFS/etc/systemd/system/getty@tty1.service.d"
+  for d in serial-getty@ttyS0 getty@tty1; do
+    cat > "$ROOTFS/etc/systemd/system/$d.service.d/autologin.conf" <<'U'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+U
+  done
+  printf '\n[ -t 0 ] && [ -z "$ZAL_STARTED" ] && { ZAL_STARTED=1; export ZAL_STARTED; python3 /opt/zal/zalcore.py; }\n' \
+    >> "$ROOTFS/root/.profile"
+  echo "ZAL OS - run 'zal' for the operator interface, 'zal --status' for real organ status." \
+    > "$ROOTFS/etc/motd"
+fi
+
 mkdir -p "$W/iso/live" "$W/iso/boot/grub"
 mksquashfs "$ROOTFS" "$W/iso/live/filesystem.squashfs" -comp zstd -noappend -quiet -e boot
 
@@ -403,7 +446,7 @@ set default=$DEFAULT_ENTRY
 serial --unit=0 --speed=115200
 terminal_input serial console
 terminal_output serial console
-menuentry "$LABEL Live (Debian $SUITE, squashfs + overlay)" {
+menuentry "ZAL OS $LABEL (Debian $SUITE, squashfs + overlay)" {
   linux /boot/vmlinuz boot=live console=tty0 console=ttyS0,115200 8250.nr_uarts=1 quiet
   initrd /boot/initrd.img
 }

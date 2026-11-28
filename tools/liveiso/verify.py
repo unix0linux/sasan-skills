@@ -11,6 +11,7 @@ import argparse, os, re, shutil, subprocess, sys, tempfile
 MARKER = "MIRAS-LIVE-ISO-BOOT-OK"
 USERSPACE = "MIRAS-LIVE-USERSPACE-OK"
 SQUASHROOT = "MIRAS-LIVE-SQUASHFS-ROOT-OK"
+ZALOS = "organs active on this machine"
 NEEDED = ("grub-mkrescue", "xorriso", "qemu-system-x86_64")
 
 def missing():
@@ -33,7 +34,7 @@ def boot(iso, seconds=240):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--iso")
-    ap.add_argument("--mode", choices=["min", "live", "debian"], default="min",
+    ap.add_argument("--mode", choices=["min", "live", "debian", "zalos"], default="min",
                     help="min: GRUB only. live: kernel + busybox userspace. debian: squashfs root, overlay and a login prompt")
     a = ap.parse_args()
     miss = missing()
@@ -44,8 +45,9 @@ def main():
     if not iso:
         tmp = tempfile.mkdtemp(); iso = os.path.join(tmp, "miras-live.iso")
         here = os.path.dirname(os.path.abspath(__file__))
-        script = {"live": "build_live.sh", "debian": "build_debian_live.sh"}.get(a.mode, "build_min.sh")
-        if a.mode == "debian" and os.geteuid() != 0:
+        script = {"live": "build_live.sh", "debian": "build_debian_live.sh",
+                  "zalos": "build_debian_live.sh"}.get(a.mode, "build_min.sh")
+        if a.mode in ("debian", "zalos") and os.geteuid() != 0:
             print("SKIP: tier 3 needs root (debootstrap, mknod)"); return 77
         subprocess.run([os.path.join(here, script), iso], check=True)
     checks = []
@@ -55,7 +57,13 @@ def main():
     checks.append(("El Torito has a UEFI boot image", "UEFI" in plat))
     log = boot(iso)
     checks.append(("GRUB started under QEMU", "GNU GRUB" in log))
-    if a.mode == "debian":
+    if a.mode == "zalos":
+        checks.append(("live medium found by the initramfs", "[live] medium:" in log))
+        checks.append((f"live root assembled ({SQUASHROOT})", SQUASHROOT in log))
+        checks.append(("ZAL-CORE reported organ status", ZALOS in log))
+        checks.append(("every organ active", "11/11 organs active" in log))
+        checks.append(("operator interface reached", "What do you want created?" in log))
+    elif a.mode == "debian":
         checks.append(("live medium found by the initramfs", "[live] medium:" in log))
         checks.append(("squashfs root mounted with a RAM overlay", "overlay root ready" in log))
         checks.append((f"live root assembled ({SQUASHROOT})", SQUASHROOT in log))
