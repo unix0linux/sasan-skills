@@ -51,3 +51,15 @@ No key needed unless noted. Fetch these URLs with your web-fetch tool; if the en
 
 ## 4. Output
 For each item: title (original + transliteration), author, year, edition/translator, holding library, identifier (ISBN, OCLC, call number, archive identifier), access status (full view / public domain / borrowable / snippet only / catalogue only), and a direct link. Group by "read online now" vs "catalogue only". End with where else to look and how to request it (interlibrary loan, the national library's reading room, purchase).
+
+## Verified endpoints (checked 2026-11-28 by a real call)
+`tools/libcheck.py` calls every endpoint below and asserts the response contains the expected field. Re-run it before relying on this list; an endpoint documented without a successful call is a claim, not a fact.
+
+**Verified, 12/15:** OpenAlex, Crossref, arXiv, Open Library, Internet Archive, Semantic Scholar, HathiTrust Bib API, Wikidata SPARQL, Europeana, DOAJ, PubMed E-utilities, ClinicalTrials.gov v2.
+
+**Not reachable from a sandboxed environment — do not promise these without testing from the host that will run them:**
+| Endpoint | Observed | Use instead |
+|---|---|---|
+| Gutendex / Project Gutenberg | read timeout; gutenberg.org returned 503 | Internet Archive or Open Library for the same public-domain texts |
+| Library of Congress JSON API | 429 Too Many Requests, then timeout | Heavy rate limiting — back off and retry slowly, or use Internet Archive |
+| Gallica (BnF) SRU | 403 Forbidden | Europeana, which indexes much BnF material |

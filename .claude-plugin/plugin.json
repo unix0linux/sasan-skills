@@ -1,7 +1,7 @@
 {
   "name": "sasan-skills",
-  "version": "1.14.0",
-  "description": "Sasan Skills: 27 expert agent skills for the gaps GitHub's 57,000 skills leave open: Persian language, superforecasting, zero-knowledge proofs, impossible problems, Linux live ISOs, crypto and trading systems, antivirus engines, radio and satellite comms, world libraries, deep-web research, a master orchestrator, and a skill factory, and impartial philosophy and religion reasoning, and a multi-agent company orchestrator, and a self-organising thinking agent swarm.",
+  "version": "2.0.0",
+  "description": "MIRAS (میراث): 22 expert agent skills built around one core. ZĀL is the creator; MIRAS is the inheritance. A single core skill (miras) opens every mission with a capability audit proved by running things, picks the depth the problem needs, and routes to specialists: autonomous agent missions, measured evolution, biomedical literature research, materials/astronomy/quantum computation, space systems, artificial life, multi-model councils, feasibility verdicts, deep-web and world-library research, Persian language, forecasting, zero-knowledge proofs, Linux live ISOs, crypto systems, antivirus engines, radio and satellite comms, and impartial philosophy and religion reasoning. Seven runnable validators back the claims.",
   "author": {
     "name": "Sasan"
   },
@@ -35,6 +35,9 @@
     "artificial-life",
     "feasibility",
     "evaluation",
-    "orchestration"
-  ]
+    "orchestration",
+    "miras",
+    "zal"
+  ],
+  "displayName": "MIRAS · میراث"
 }

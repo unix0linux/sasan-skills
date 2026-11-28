@@ -34,13 +34,14 @@ Compare on the mission's actual requirements, not on headline numbers:
 | Solid | 250–280 | Very high | Boosters, simple upper stages |
 | Liquid bipropellant | 300–465 | High | Launch, landing, time-critical burns |
 | Monopropellant / cold gas | 60–230 | Low | Attitude control, small satellites |
-| Electric (Hall, ion) | 1500–4000+ | Very low | Long transfers, station-keeping, cargo with time to spare |
+| Electric — Hall | 1400–2700 | Very low | Station-keeping, cargo with time to spare (NASA Glenn BHT-600, HiVHAc) |
+| Electric — gridded ion | 2450–4100+ | Very low | Long transfers (NASA NEXT, 30 cm xenon) |
 | Nuclear thermal | 850–1000 | High | Studied, not operational; regulatory and testing burden is the real obstacle |
 | Solar sail | No propellant | Minute | Low-mass, long-duration, inner solar system |
 High Isp with low thrust buys propellant mass at the cost of trip time, and the trade is decided by the mission's schedule and by crew radiation exposure, not by which engine is more impressive.
 
 ## 3. The subsystems that actually size the spacecraft
-- **Power**: solar flux falls as 1/r² — about 1361 W/m² at Earth, roughly 590 at Mars, 50 at Jupiter. Beyond the asteroid belt, solar power stops being practical and radioisotope or nuclear sources become the question. Size for end-of-life degradation and for eclipse, and size the battery for the longest eclipse.
+- **Power**: solar flux falls as 1/r² — 1361 W/m² at 1 AU (IAU 2015 nominal TSI), 586 at Mars, 50.3 at Jupiter (NASA planetary fact sheets). Beyond the asteroid belt, solar power stops being practical and radioisotope or nuclear sources become the question. Size for end-of-life degradation and for eclipse, and size the battery for the longest eclipse.
 - **Thermal**: in vacuum, radiation is the only path out. Sizing follows Stefan–Boltzmann with the chosen surface properties; thermal control (radiators, louvres, MLI, heaters) often drives geometry more than anything else.
 - **Structures and launch environment**: the launch loads, not the space loads, usually size the structure — acoustic, vibration, shock, and the payload fairing's volume as a hard constraint.
 - **Radiation**: trapped belts, solar particle events and galactic cosmic rays. Total ionising dose and single-event effects drive part selection and shielding; for crew, GCR is the unsolved problem, since shielding mass helps less than intuition suggests and secondary particles can make thin shielding worse.
@@ -61,3 +62,7 @@ Light-time makes real-time control impossible beyond the Moon: minutes to Mars, 
 
 ## 7. Output contract
 Report: mission objectives and requirements; the delta-v budget line by line with margins; the mass budget and the rocket-equation result; the propulsion trade with the reason for the choice; power, thermal, radiation and link budgets; the habitat or payload sizing with its assumptions; the autonomy approach; the weakest subsystem and its TRL; validation of the models against known results; cost order-of-magnitude if claimed, with its basis; and **the category** — buildable, theoretical, or science fiction. Keep computed, assumed and hoped-for values in separate columns, and never let a hoped-for number inherit the authority of a computed one.
+
+## Figure verification
+Every number this skill publishes is recomputed and compared against a published reference by `tools/space_check.py`: solar flux at Mars, Jupiter and Venus by inverse square against NASA fact-sheet values; the rocket equation mass ratio; exhaust velocity at a NASA Glenn Hall-thruster operating point; circular orbital velocity at 400 km; and blackbody equilibrium temperature. **7/7 verified, maximum relative error 4.9e-04.** Run it before quoting these figures in a design; a number repeated from memory is the failure this check exists to prevent.
+Sources: NASA planetary fact sheets (nssdc.gsfc.nasa.gov), IAU 2015 Resolution B3, NASA Glenn electric-propulsion reports (NEXT, HiVHAc, BHT-600).

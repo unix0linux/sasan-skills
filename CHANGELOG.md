@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.0 (2026-11-28) — MIRAS
+The collection is named **MIRAS (میراث)**. ZĀL is the creator; MIRAS is the inheritance.
+
+**Unified.** Six overlapping meta-layers — `sasan-master`, `genesis-architect`, `apeiron-omega`, `pre-genesis`, `zal-origin`, `impossible-problem-solver` — merged into one core skill, `miras`. 27 skills -> 22, one entry point.
+
+**Weaknesses fixed with runnable checks, not prose:**
+- `tools/libcheck.py` calls all 15 documented library endpoints: 12 verified; Gutendex, Library of Congress and Gallica are unreachable from a sandbox and are now documented as such with alternatives, instead of promised.
+- `tools/topicmatch.py` replaces bare-substring matching with word-bounded patterns and 15 labelled cases, including the exact strings that broke the old version. 0 false positives, 0 false negatives.
+- `tools/space_check.py` recomputes 7 published figures against NASA fact-sheet and IAU reference values; 7/7 pass, max relative error 4.9e-04. Isp ranges corrected to sourced NASA Glenn values.
+
+**Benchmark verdict: ADOPT.** Baseline 2.182 -> 2.504 on the 15 frozen cases; six improved, none regressed; sign test p = 0.031. `tools/bench/candidate.miras.json` becomes the new baseline. This is the first change in this repository whose improvement was measured rather than claimed.
+
 ## 1.14.0 (2026-11-28)
 - Added `zal-autogenesis` plus two enforcing validators: `tools/zalmsg.py` (ZAL-MSG/1 — evidence required on REPORT/CHALLENGE/DECIDE, secrets rejected, authority-escalation and oversight-disabling payloads rejected) and `tools/orchestra.py` (DAG, child authority never exceeding parent, child budgets inside parent share, depth/agent/cost/retry caps, acceptance test required per task, nothing runnable after STOP). 22 tests pass.
 - **Benchmark verdict: INCONCLUSIVE** (baseline 2.182 -> 2.238, better 1, worse 0, sign test p=1.000). One case improved (`agent-swarm-architecture` 1.83 -> 2.67), none regressed, so the capability is kept, but **no improvement to the stack is claimed**. The benchmark is telling us it has no case covering governance enforcement; that gap goes to benchmark v2 rather than being patched into the frozen set.

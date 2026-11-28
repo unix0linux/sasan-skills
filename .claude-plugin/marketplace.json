@@ -5,18 +5,19 @@
   },
   "metadata": {
     "description": "Sasan Skills marketplace",
-    "version": "1.14.0"
+    "version": "2.0.0"
   },
   "plugins": [
     {
       "name": "sasan-skills",
       "source": "./",
-      "description": "27 expert agent skills by Sasan: persian-language-pro, superforecasting, zk-proof-engineering, impossible-problem-solver, linux-live-iso-builder, crypto-trading-systems, antivirus-engine, radio-satellite-comms, sasan-world-libraries, deep-web-research, sasan-master, skill-forge, philosophy-religion-reasoner, agent-company, autonomous-agent-swarm.",
-      "version": "1.14.0",
+      "description": "MIRAS (میراث): 22 expert agent skills built around one core. ZĀL is the creator; MIRAS is the inheritance. A single core skill (miras) opens every mission with a capability audit proved by running things, picks the depth the problem needs, and routes to specialists: autonomous agent missions, measured evolution, biomedical literature research, materials/astronomy/quantum computation, space systems, artificial life, multi-model councils, feasibility verdicts, deep-web and world-library research, Persian language, forecasting, zero-knowledge proofs, Linux live ISOs, crypto systems, antivirus engines, radio and satellite comms, and impartial philosophy and religion reasoning. Seven runnable validators back the claims.",
+      "version": "2.0.0",
       "author": {
         "name": "Sasan"
       },
-      "license": "MIT"
+      "license": "MIT",
+      "displayName": "MIRAS · میراث"
     }
   ]
 }
