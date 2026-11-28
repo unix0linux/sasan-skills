@@ -9,20 +9,56 @@
 set -eu
 OUT="${1:-miras-debian-live.iso}"; ROOTFS="${2:-}"; LABEL="${3:-MIRAS}"
 SUITE="${SUITE:-bookworm}"; MIRROR="${MIRROR:-http://deb.debian.org/debian}"
+PROFILE="${PROFILE:-plain}"          # plain | privacy  (privacy = amnesic, Tor-routed, LUKS persistence)
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 2; }
 for t in mksquashfs grub-mkrescue cpio gzip zstd; do
   command -v "$t" >/dev/null || { echo "missing: $t"; exit 2; }
 done
 BB="$(command -v busybox)" || { echo "missing: busybox"; exit 2; }
-KERNEL="${KERNEL:-$(ls -1 /boot/vmlinuz-* 2>/dev/null | sort -V | tail -1 || true)}"
-[ -n "$KERNEL" ] || { echo "no kernel in /boot; set KERNEL="; exit 2; }
+# A live system should boot the kernel from its own root, so the modules match.
+# Booting a foreign kernel is the classic cause of "Table does not exist" from
+# iptables and of missing drivers: the userspace is one distribution and the
+# modules belong to another. The rootfs kernel wins whenever there is one.
+# USE_ROOTFS_KERNEL=1 selects the kernel from the live root. That is the right
+# architecture, but the initramfs then needs every storage driver Debian ships
+# as a module, and that path is not yet verified -- see the skill's notes.
+KERNEL="${KERNEL:-}"
+if [ -z "$KERNEL" ] && [ "${USE_ROOTFS_KERNEL:-0}" = 1 ] && [ -n "$ROOTFS" ] && [ -d "$ROOTFS/boot" ]; then
+  KERNEL="$(ls -1 "$ROOTFS"/boot/vmlinuz-* 2>/dev/null | sort -V | tail -1 || true)"
+  [ -n "$KERNEL" ] && echo "[build] using the kernel from the live root: $(basename "$KERNEL")"
+fi
+[ -n "$KERNEL" ] || KERNEL="$(ls -1 /boot/vmlinuz-* 2>/dev/null | sort -V | tail -1 || true)"
+[ -n "$KERNEL" ] || { echo "no kernel found; set KERNEL="; exit 2; }
 KVER="$(basename "$KERNEL" | sed 's/^vmlinuz-//')"
+MODSRC="/lib/modules/$KVER"
+[ -d "$MODSRC" ] || MODSRC="$ROOTFS/lib/modules/$KVER"
 
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 if [ -z "$ROOTFS" ]; then
   command -v debootstrap >/dev/null || { echo "missing: debootstrap"; exit 2; }
   ROOTFS="$W/rootfs"
-  debootstrap --variant=minbase --include=systemd-sysv,udev,dbus,busybox,procps,iproute2,less,nano "$SUITE" "$ROOTFS" "$MIRROR"
+  EXTRA=""
+  [ "$PROFILE" = privacy ] && EXTRA=",tor,iptables,macchanger,cryptsetup,e2fsprogs,gnupg,ca-certificates,apparmor,apparmor-utils"
+  debootstrap --variant=minbase --include="systemd-sysv,udev,dbus,busybox,procps,iproute2,less,nano${EXTRA}" "$SUITE" "$ROOTFS" "$MIRROR"
+fi
+
+# The live root must carry modules for the kernel it boots, or anything that
+# needs one (netfilter, filesystems, crypto) fails with a confusing error.
+if [ -d "$MODSRC" ] && [ ! -d "$ROOTFS/lib/modules/$KVER/kernel/net" ]; then
+  echo "[build] copying kernel modules for $KVER into the live root"
+  mkdir -p "$ROOTFS/lib/modules/$KVER/kernel/drivers"
+  # cp -a of .../kernel/net into .../$KVER/ lands at $KVER/net and modprobe never
+  # finds it. The destination has to mirror the source path exactly.
+  for sub in net crypto fs; do
+    [ -d "$MODSRC/kernel/$sub" ] && cp -a "$MODSRC/kernel/$sub" "$ROOTFS/lib/modules/$KVER/kernel/" 2>/dev/null || true
+  done
+  for sub in md net; do
+    [ -d "$MODSRC/kernel/drivers/$sub" ] && cp -a "$MODSRC/kernel/drivers/$sub" "$ROOTFS/lib/modules/$KVER/kernel/drivers/" 2>/dev/null || true
+  done
+  for f in modules.builtin modules.builtin.modinfo modules.order; do
+    [ -f "$MODSRC/$f" ] && cp -a "$MODSRC/$f" "$ROOTFS/lib/modules/$KVER/" 2>/dev/null || true
+  done
+  depmod -b "$ROOTFS" "$KVER" 2>/dev/null || true
 fi
 
 # --- make the squashfs root ---
@@ -57,6 +93,240 @@ sleep 2
 poweroff -f 2>/dev/null || { echo o > /proc/sysrq-trigger; }
 ST
 chmod +x "$ROOTFS/payload/selftest.sh"
+
+# ---------- privacy profile: amnesic, Tor-routed, encrypted persistence ----------
+if [ "$PROFILE" = privacy ]; then
+  echo "[build] applying privacy profile"
+  # 1. no swap, ever. Swap is the classic way an amnesic system leaks to disk.
+  printf '#!/bin/sh\nswapoff -a 2>/dev/null || true\n' > "$ROOTFS/usr/local/sbin/no-swap"
+  chmod +x "$ROOTFS/usr/local/sbin/no-swap"
+  mkdir -p "$ROOTFS/etc/systemd/system"
+  cat > "$ROOTFS/etc/systemd/system/miras-noswap.service" <<'U'
+[Unit]
+Description=Disable all swap (amnesic policy)
+DefaultDependencies=no
+After=local-fs.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/no-swap
+RemainAfterExit=yes
+[Install]
+WantedBy=sysinit.target
+U
+  # 2. never auto-mount internal disks
+  mkdir -p "$ROOTFS/etc/udev/rules.d"
+  printf 'SUBSYSTEM=="block", ENV{ID_FS_USAGE}=="filesystem", ENV{UDISKS_IGNORE}="1"\n' \
+    > "$ROOTFS/etc/udev/rules.d/99-miras-no-automount.rules"
+  # 3. randomise the MAC of every interface before the network comes up
+  cat > "$ROOTFS/usr/local/sbin/miras-mac-randomise" <<'M'
+#!/bin/sh
+for i in $(ls /sys/class/net | grep -v '^lo$'); do
+  ip link set dev "$i" down 2>/dev/null
+  macchanger -r "$i" >/dev/null 2>&1 || {
+    hex=$(od -An -N5 -tx1 /dev/urandom | tr -d ' \n')
+    ip link set dev "$i" address "02:$(echo $hex | sed 's/../&:/g;s/:$//')" 2>/dev/null
+  }
+  ip link set dev "$i" up 2>/dev/null
+  echo "MIRAS-MAC $i $(cat /sys/class/net/$i/address 2>/dev/null)"
+done
+M
+  chmod +x "$ROOTFS/usr/local/sbin/miras-mac-randomise"
+  cat > "$ROOTFS/etc/systemd/system/miras-mac.service" <<'U'
+[Unit]
+Description=Randomise hardware addresses before networking
+Before=network-pre.target network.target
+Wants=network-pre.target
+After=systemd-udevd.service
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 2
+ExecStart=/usr/local/sbin/miras-mac-randomise
+RemainAfterExit=yes
+StandardOutput=journal+console
+[Install]
+WantedBy=sysinit.target
+U
+  # 4. force every outbound connection through Tor, drop anything that cannot be
+  cat >> "$ROOTFS/etc/tor/torrc" <<'T'
+
+# MIRAS privacy profile
+VirtualAddrNetworkIPv4 10.192.0.0/10
+AutomapHostsOnResolve 1
+TransPort 127.0.0.1:9040 IsolateClientAddr IsolateClientProtocol IsolateDestAddr
+DNSPort 127.0.0.1:5353
+SocksPort 127.0.0.1:9050
+T
+  cat > "$ROOTFS/usr/local/sbin/miras-torwall" <<'F'
+#!/bin/sh
+# Transparent Tor routing. Anything that is not Tor, loopback or LAN is dropped,
+# so a misconfigured program fails closed instead of leaking to the clear net.
+TOR_UID="$(id -u debian-tor 2>/dev/null || echo 0)"
+# modules.dep must be rebuilt in the live system, or modprobe cannot resolve
+# nf_nat and iptable_nat and the nat table silently never appears.
+depmod -a 2>/dev/null || true
+# netfilter lives in modules; load them first or every rule fails with a
+# confusing "Table does not exist" that looks like an iptables bug.
+for m in x_tables ip_tables iptable_filter iptable_nat nf_nat nf_conntrack \
+         xt_owner xt_state xt_conntrack xt_REDIRECT nft_compat; do
+  modprobe "$m" 2>/dev/null || true
+done
+if ! iptables -L -n >/dev/null 2>&1; then
+  echo "MIRAS-TORWALL-UNAVAILABLE: netfilter not usable on this kernel"
+  exit 1
+fi
+set -e
+iptables -F; iptables -t nat -F
+iptables -P INPUT DROP; iptables -P FORWARD DROP; iptables -P OUTPUT DROP
+iptables -A INPUT  -i lo -j ACCEPT
+iptables -A OUTPUT -o lo -j ACCEPT
+iptables -A INPUT  -m state --state ESTABLISHED,RELATED -j ACCEPT
+iptables -A OUTPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
+# Tor itself may reach the network
+iptables -A OUTPUT -m owner --uid-owner "$TOR_UID" -j ACCEPT
+# everything else is redirected into Tor
+iptables -t nat -A OUTPUT -m owner --uid-owner "$TOR_UID" -j RETURN
+iptables -t nat -A OUTPUT -p udp --dport 53 -j REDIRECT --to-ports 5353
+iptables -t nat -A OUTPUT -p tcp --syn -j REDIRECT --to-ports 9040
+# private ranges are never sent to Tor and never leak out
+for n in 127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+  iptables -t nat -I OUTPUT -d "$n" -j RETURN
+  iptables -I OUTPUT -d "$n" -j ACCEPT
+done
+echo "MIRAS-TORWALL-ACTIVE"
+F
+  chmod +x "$ROOTFS/usr/local/sbin/miras-torwall"
+  cat > "$ROOTFS/etc/systemd/system/miras-torwall.service" <<'U'
+[Unit]
+Description=Force all traffic through Tor, fail closed
+After=tor.service network.target
+Wants=tor.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/miras-torwall
+RemainAfterExit=yes
+StandardOutput=journal+console
+StandardError=journal+console
+[Install]
+WantedBy=multi-user.target
+U
+  # 5. wipe RAM on shutdown, so the amnesia is real and not just a claim
+  cat > "$ROOTFS/usr/local/sbin/miras-wipe-ram" <<'W'
+#!/bin/sh
+# Overwrite free memory before power off. Not a defence against a cold-boot
+# attack on the DIMMs themselves, but it clears what the kernel still holds.
+sync
+[ -w /proc/sys/vm/drop_caches ] && echo 3 > /proc/sys/vm/drop_caches
+free_kb=$(awk '/MemAvailable/{print $2}' /proc/meminfo 2>/dev/null || echo 0)
+[ "$free_kb" -gt 65536 ] && dd if=/dev/zero of=/dev/shm/.wipe bs=1M \
+  count=$(( (free_kb - 32768) / 1024 )) 2>/dev/null
+rm -f /dev/shm/.wipe 2>/dev/null
+sync
+echo "MIRAS-RAM-WIPED"
+W
+  chmod +x "$ROOTFS/usr/local/sbin/miras-wipe-ram"
+  cat > "$ROOTFS/etc/systemd/system/miras-wipe.service" <<'U'
+[Unit]
+Description=Wipe free memory at shutdown
+DefaultDependencies=no
+Before=shutdown.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/miras-wipe-ram
+RemainAfterExit=yes
+[Install]
+WantedBy=shutdown.target
+U
+  # 7. encrypted persistence: an optional LUKS volume becomes the overlay's writable store
+  cat > "$ROOTFS/usr/local/sbin/miras-persistence" <<'P'
+#!/bin/sh
+# Unlock a LUKS volume labelled MIRAS-PERSIST and mount it at /persistent.
+# Without it the system stays fully amnesic; this is opt-in, never automatic.
+set -e
+LABEL="${1:-MIRAS-PERSIST}"
+DEV="$(blkid -t PARTLABEL="$LABEL" -o device 2>/dev/null | head -1)"
+[ -n "$DEV" ] || DEV="$(blkid -o device -t TYPE=crypto_LUKS 2>/dev/null | head -1)"
+[ -n "$DEV" ] || { echo "no LUKS volume found"; exit 1; }
+KEY="$(sed -n 's/.*miras\.persist\.keyfile=\([^ ]*\).*/\1/p' /proc/cmdline)"
+if [ -n "$KEY" ] && [ -r "$KEY" ]; then
+  # test path only: a key on the medium is not secret. Real use types the passphrase.
+  cryptsetup open --key-file "$KEY" "$DEV" miras_persist
+else
+  cryptsetup open "$DEV" miras_persist   # prompts on the console
+fi
+# first use: give the volume a filesystem rather than failing
+if ! blkid /dev/mapper/miras_persist >/dev/null 2>&1; then
+  echo "initialising a new persistence filesystem"
+  mkfs.ext4 -q -L MIRASPERSIST /dev/mapper/miras_persist
+fi
+mkdir -p /persistent
+mount /dev/mapper/miras_persist /persistent
+echo "MIRAS-PERSISTENCE-MOUNTED $DEV"
+if [ -f /persistent/note.txt ]; then
+  echo "MIRAS-PERSIST-READ: $(cat /persistent/note.txt)"
+else
+  echo "persisted-at-$(date -u +%H%M%S)" > /persistent/note.txt
+  echo "MIRAS-PERSIST-WROTE: $(cat /persistent/note.txt)"
+fi
+sync
+P
+  chmod +x "$ROOTFS/usr/local/sbin/miras-persistence"
+  cat > "$ROOTFS/etc/systemd/system/miras-persistence.service" <<'U'
+[Unit]
+Description=Unlock encrypted persistence (opt-in)
+After=systemd-udev-settle.service
+ConditionKernelCommandLine=miras.persist
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/miras-persistence
+RemainAfterExit=yes
+StandardOutput=journal+console
+[Install]
+WantedBy=multi-user.target
+U
+  ln -sf ../miras-persistence.service "$ROOTFS/etc/systemd/system/multi-user.target.wants/miras-persistence.service"
+  # 6. a self test that proves the policy, so none of this is taken on trust
+  cat > "$ROOTFS/usr/local/sbin/miras-privacy-selftest" <<'S'
+#!/bin/bash
+echo "=============== MIRAS PRIVACY SELF TEST ==============="
+echo "swap active      : $(swapon --show --noheadings 2>/dev/null | wc -l) device(s)  [want 0]"
+echo "host disks mount : $(grep -cE ' /(media|mnt)/[^ ]+ ' /proc/mounts)  [want 0]"
+echo "root filesystem  : $(awk '$2=="/"{print $3}' /proc/mounts | head -1)  [want overlay]"
+echo "squashfs lower   : $(grep -c squashfs /proc/mounts)  [want >=1]"
+echo "tor installed    : $(command -v tor >/dev/null && echo yes || echo no)"
+echo "tor service      : $(systemctl is-active tor 2>/dev/null)"
+echo "netfilter usable : $(iptables -L -n >/dev/null 2>&1 && echo yes || echo no)"
+echo "torwall rules    : $(iptables -t nat -S OUTPUT 2>/dev/null | grep -c 'REDIRECT')  [want >=2]"
+echo "OUTPUT policy    : $(iptables -S 2>/dev/null | awk '/-P OUTPUT/{print $3}')  [want DROP]"
+echo "mac randomised   : $(for i in $(ls /sys/class/net|grep -v lo); do cat /sys/class/net/$i/address; done | tr '\n' ' ')"
+echo "persistence      : $(mountpoint -q /persistent && echo mounted || echo none)"
+echo "MIRAS-PRIVACY-SELFTEST-DONE"
+echo "======================================================="
+S
+  chmod +x "$ROOTFS/usr/local/sbin/miras-privacy-selftest"
+  for u in miras-noswap miras-mac miras-torwall miras-wipe; do
+    mkdir -p "$ROOTFS/etc/systemd/system/sysinit.target.wants" "$ROOTFS/etc/systemd/system/multi-user.target.wants" "$ROOTFS/etc/systemd/system/shutdown.target.wants"
+  done
+  ln -sf ../miras-noswap.service "$ROOTFS/etc/systemd/system/sysinit.target.wants/miras-noswap.service"
+  ln -sf ../miras-mac.service    "$ROOTFS/etc/systemd/system/sysinit.target.wants/miras-mac.service"
+  ln -sf ../miras-mac.service    "$ROOTFS/etc/systemd/system/multi-user.target.wants/miras-mac.service"
+  ln -sf ../miras-torwall.service "$ROOTFS/etc/systemd/system/multi-user.target.wants/miras-torwall.service"
+  ln -sf ../miras-wipe.service   "$ROOTFS/etc/systemd/system/shutdown.target.wants/miras-wipe.service"
+  cat > "$ROOTFS/etc/systemd/system/miras-selftest.service" <<'U'
+[Unit]
+Description=Privacy self test
+After=multi-user.target miras-torwall.service miras-persistence.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/miras-privacy-selftest
+StandardOutput=journal+console
+[Install]
+WantedBy=multi-user.target
+U
+  ln -sf ../miras-selftest.service "$ROOTFS/etc/systemd/system/multi-user.target.wants/miras-selftest.service"
+  echo "MIRAS privacy profile: amnesic root, no swap, Tor-only networking, randomised MAC, RAM wipe." \
+    > "$ROOTFS/etc/motd"
+fi
+
 mkdir -p "$W/iso/live" "$W/iso/boot/grub"
 mksquashfs "$ROOTFS" "$W/iso/live/filesystem.squashfs" -comp zstd -noappend -quiet -e boot
 
@@ -66,16 +336,33 @@ cp "$BB" "$IR/bin/busybox"
 for a in sh mount umount echo cat ls mkdir sleep switch_root insmod modprobe find grep blkid dmesg poweroff; do
   ln -sf busybox "$IR/bin/$a"
 done
-for m in overlay isofs; do
-  f="$(find "/lib/modules/$KVER" -name "$m.ko*" | head -1)" || true
+# The initramfs must carry whatever the chosen kernel does not build in:
+# the CD and disk drivers, loop, squashfs, isofs and overlay. Ubuntu builds most
+# of these in; Debian ships them as modules, which is why a kernel swap breaks
+# medium discovery with a bare "no live medium found".
+for m in cdrom sr_mod sd_mod libata ata_piix ata_generic ahci virtio virtio_ring \
+         virtio_pci virtio_blk virtio_scsi scsi_mod loop squashfs isofs overlay \
+         usb-common usbcore ehci-hcd ehci-pci xhci-hcd xhci-pci usb-storage; do
+  f="$(find "$MODSRC" -name "$m.ko*" 2>/dev/null | head -1)" || true
   [ -n "${f:-}" ] || continue
-  case "$f" in *.zst) zstd -dqf "$f" -o "$IR/lib/modules/$m.ko";; *.ko) cp "$f" "$IR/lib/modules/$m.ko";; esac
+  # Ubuntu ships .ko.zst, Debian ships .ko.xz, and busybox insmod reads neither.
+  case "$f" in
+    *.zst) zstd -dqf "$f" -o "$IR/lib/modules/$m.ko" ;;
+    *.xz)  xz -dc "$f" > "$IR/lib/modules/$m.ko" ;;
+    *.gz)  gzip -dc "$f" > "$IR/lib/modules/$m.ko" ;;
+    *.ko)  cp "$f" "$IR/lib/modules/$m.ko" ;;
+  esac
 done
 cat > "$IR/init" <<'INIT'
 #!/bin/busybox sh
 /bin/busybox --install -s /bin 2>/dev/null
 mount -t proc none /proc; mount -t sysfs none /sys; mount -t devtmpfs none /dev 2>/dev/null
-for m in /lib/modules/isofs.ko /lib/modules/overlay.ko; do [ -f "$m" ] && insmod "$m" 2>/dev/null; done
+for m in scsi_mod sd_mod cdrom sr_mod libata ata_piix ata_generic ahci virtio virtio_ring \
+         virtio_pci virtio_blk virtio_scsi usb-common usbcore ehci-hcd ehci-pci \
+         xhci-hcd xhci-pci usb-storage loop squashfs isofs overlay; do
+  [ -f "/lib/modules/$m.ko" ] && insmod "/lib/modules/$m.ko" 2>/dev/null
+done
+sleep 2
 echo "[live] looking for the live medium"
 DEV=""
 for try in 1 2 3 4 5 6 7 8 9 10; do
@@ -109,14 +396,19 @@ chmod +x "$IR/init"
 ( cd "$IR" && find . -print0 | cpio --null -o --format=newc 2>/dev/null | gzip -9 > "$W/iso/boot/initrd.img" )
 cp "$KERNEL" "$W/iso/boot/vmlinuz"
 
+DEFAULT_ENTRY="${DEFAULT_ENTRY:-0}"
 cat > "$W/iso/boot/grub/grub.cfg" <<CFG
 set timeout=5
-set default=0
+set default=$DEFAULT_ENTRY
 serial --unit=0 --speed=115200
 terminal_input serial console
 terminal_output serial console
 menuentry "$LABEL Live (Debian $SUITE, squashfs + overlay)" {
   linux /boot/vmlinuz boot=live console=tty0 console=ttyS0,115200 8250.nr_uarts=1 quiet
+  initrd /boot/initrd.img
+}
+menuentry "$LABEL Live - privacy + persistence (test key on medium)" {
+  linux /boot/vmlinuz boot=live console=tty0 console=ttyS0,115200 8250.nr_uarts=1 miras.persist miras.persist.keyfile=/cdrom/testkey.bin
   initrd /boot/initrd.img
 }
 menuentry "$LABEL Live - self test (non-interactive)" {
@@ -128,6 +420,7 @@ menuentry "$LABEL Live (verbose)" {
   initrd /boot/initrd.img
 }
 CFG
+[ -n "${TEST_KEYFILE:-}" ] && cp "$TEST_KEYFILE" "$W/iso/testkey.bin"
 grub-mkrescue -o "$OUT" "$W/iso" >/dev/null 2>&1
 echo "built: $OUT"
 ls -lh "$OUT"

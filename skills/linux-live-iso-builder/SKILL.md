@@ -154,6 +154,34 @@ sudo python3 verify.py --mode debian --iso out.iso
 
 **Extend it from here.** Put your packages in the `--include` list or install them into the rootfs before `mksquashfs`; add a desktop, a toolchain or a rescue set the same way. The ISO is hybrid, so `dd` it to a USB stick and it boots on real hardware. Persistence is the natural next step: give the overlay's upper directory a partition instead of tmpfs.
 
-**What these three tiers prove and what they do not.** Together they prove the ISO structure, the hybrid BIOS+UEFI boot path, GRUB execution, a real Linux kernel boot, a squashfs root with a RAM overlay, and a Debian userspace reaching a login prompt. What they do **not** yet include is persistence across reboots, a graphical desktop, or a signed Secure Boot chain: that needs `live-build` with `debootstrap`, root, working loop devices, and roughly a gigabyte of downloads, which a sandboxed container usually cannot do. For persistence, point the overlay's upper directory at a partition instead of tmpfs. For Secure Boot, sign the EFI binary with a key enrolled in the firmware. `verify.py --iso yourimage.iso` applies the same checks to any ISO, however it was built.
+
+### Tier 4 — a privacy profile, partly verified (`PROFILE=privacy`)
+Tails-like properties, built and measured rather than claimed. **Six verified, three not** — and the three are named here rather than left for someone to discover.
+
+| Property | Status | Evidence |
+|---|---|---|
+| Amnesic root | **verified** | root is `overlay` over a read-only squashfs; nothing persists without an explicit volume |
+| No swap, ever | **verified** | `swap active: 0 device(s)` — swap is the classic way an amnesic system leaks to disk |
+| Host disks never auto-mounted | **verified** | `host disks mount: 0`, enforced by a udev rule |
+| **Encrypted persistence** | **verified across a reboot** | a LUKS volume is unlocked and mounted at `/persistent`; a marker written on one boot was read back on the next: `MIRAS-PERSIST-READ: persisted-at-204953` |
+| Tor present and running | **verified** | `tor service: active` |
+| Self test on every boot | **verified** | the system reports its own policy rather than being trusted |
+| Transparent Tor firewall | **NOT working** | `iptables: can't initialize table 'nat'` — see below |
+| MAC randomisation | **not verified** | the service runs, but the QEMU NIC kept `52:54:00:12:34:56`; untested on real hardware |
+| RAM wipe at shutdown | **not verified** | the unit is installed and ordered before `shutdown.target`, but nothing here can observe memory after power off |
+
+**Why the firewall fails, stated plainly.** The image boots the host's Ubuntu kernel with a Debian userspace, so `iptable_nat` is not loadable and the NAT table never appears — which means the transparent redirect into Tor is not in force. The fail-closed policy is written into the script, but a rule set that does not load protects nothing. **Do not treat this profile as anonymity.** Four defects were found and fixed along the way (module copy landed one directory level too high; Ubuntu `.ko.zst` and Debian `.ko.xz` both need decompressing for busybox `insmod`; `iptables-nft` needs `nf_tables` where `iptables-legacy` needs `ip_tables`; `modules.dep` must be rebuilt in the live system), and the firewall still did not come up.
+
+**The real fix is architectural:** a live system should boot the kernel from its own distribution, so userspace and modules match. `USE_ROOTFS_KERNEL=1` selects it, and Debian's kernel then needs every storage driver in the initramfs that Ubuntu builds in. That path currently stops at `no live medium found` and is **unfinished**.
+
+```sh
+sudo PROFILE=privacy ./build_debian_live.sh out.iso
+sudo PROFILE=privacy TEST_KEYFILE=/path/key.bin DEFAULT_ENTRY=1 ./build_debian_live.sh out.iso   # test only
+```
+`TEST_KEYFILE` places a key on the medium so persistence can be tested unattended. **A key on the medium is not a secret** — real use types the passphrase on the console.
+
+**Against real Tails, this is not a replacement.** Tails ships a hardened kernel, AppArmor confinement, a vetted application set, a verified boot chain, MAT for metadata, an emergency shutdown on medium removal, and years of review by people whose safety depends on it. Anyone who needs anonymity to stay safe should use Tails itself, not this. What is here is a reproducible way to build and *measure* such properties.
+
+**What these four tiers prove and what they do not.** Together they prove the ISO structure, the hybrid BIOS+UEFI boot path, GRUB execution, a real Linux kernel boot, a squashfs root with a RAM overlay, and a Debian userspace reaching a login prompt. What they do **not** yet include is persistence across reboots, a graphical desktop, or a signed Secure Boot chain: that needs `live-build` with `debootstrap`, root, working loop devices, and roughly a gigabyte of downloads, which a sandboxed container usually cannot do. For persistence, point the overlay's upper directory at a partition instead of tmpfs. For Secure Boot, sign the EFI binary with a key enrolled in the firmware. `verify.py --iso yourimage.iso` applies the same checks to any ISO, however it was built.
 
 **Serial console is the trick that makes a live ISO testable at all.** Adding `serial --unit=0 --speed=115200` plus `terminal_input/terminal_output serial console` to `grub.cfg` lets QEMU capture the boot in text with `-nographic`, so boot success becomes an assertion in a script instead of a human squinting at a screenshot.

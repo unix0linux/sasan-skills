@@ -48,7 +48,7 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | `tools/asha.py` | The ASHA protocol — 15 cases plus duplicate detection |
 | `tools/zalos/` | A running mission orchestrator and prediction ledger — 18 tests |
 | `tools/javidan/` | That a backup can actually be recovered — signature, hash comparison, temporary restore |
-| `tools/liveiso/` | That a live ISO actually boots — three tiers, up to a Knoppix-style Debian squashfs root reaching a login prompt, 8/8 |
+| `tools/liveiso/` | That a live ISO actually boots — four tiers, up to a Knoppix-style Debian root with LUKS persistence verified across a reboot |
 | `tools/zalmsg.py` · `tools/orchestra.py` | Legacy message dialect and task-graph governance — 22 tests |
 | `tools/bench.py` | Whether a change actually improved anything — 12 tests |
 | `tools/organ_audit.py` | Which cognitive organs the skills cover |

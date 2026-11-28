@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0 (2026-11-29) — a privacy profile, six of nine verified
+- `PROFILE=privacy` adds Tails-like properties to the Debian live builder, each measured by a self test that runs on every boot.
+- **Verified:** amnesic overlay root; zero swap; host disks never auto-mounted; Tor installed and active; a per-boot self test; and **LUKS encrypted persistence that survived a reboot** — a marker written on one boot was read back on the next.
+- **Not working, and said so:** the transparent Tor firewall. The image boots the host Ubuntu kernel with a Debian userspace, `iptable_nat` will not load, the NAT table never appears, and the redirect into Tor is not in force. This profile is not anonymity.
+- **Not verified:** MAC randomisation (the service runs; the QEMU NIC kept its default address) and the RAM wipe at shutdown (installed, but nothing here can observe memory after power off).
+- Four real defects found and fixed while building it: kernel modules were copied one directory level too high so modprobe never found them; Ubuntu ships `.ko.zst` and Debian `.ko.xz`, and busybox `insmod` reads neither; `iptables-nft` and `iptables-legacy` need different modules; `modules.dep` must be rebuilt inside the live system.
+- `USE_ROOTFS_KERNEL=1` selects the live root's own kernel, which is the correct architecture and the real fix for the firewall. That path is unfinished: it currently stops at `no live medium found`.
+
 ## 2.5.0 (2026-11-28) — a real Debian live CD, and ten languages
 - **Tier 3 live CD**: `tools/liveiso/build_debian_live.sh` builds a Knoppix-style image — a full Debian 12 root in squashfs, mounted read-only with an overlayfs upper layer in tmpfs, assembled by a busybox initramfs that scans for the medium, then `switch_root` into systemd. **8/8 verified**, ending at a real `MIRAS-live login:` prompt over serial.
 - `verify.py --mode debian` checks medium discovery, the squashfs+overlay root, live-root assembly and the login prompt, on top of the existing structure and boot checks.
