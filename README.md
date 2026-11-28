@@ -1,8 +1,8 @@
 # Sasan Skills · اسکیل‌های ساسان
 
-**۱۵ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
+**۱۸ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
 
-15 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
+18 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
 
 نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -25,6 +25,9 @@
 
 | Skill | کاربرد | What it does |
 |---|---|---|
+| `genesis-architect` | GENESIS: معمار بنیادین برای ساختن چیزی که وجود ندارد | GENESIS first-principles architect: discover the true problem, decompose to irreducibles, find the governing laws, invent the missing tools, build a runnable system, drive it to self-sufficiency |
+| `computational-discovery-lab` | آزمایشگاه کشف محاسباتی: مواد، فضا، کوانتوم | Frontier computational research: materials discovery (DFT, ML potentials, active learning), space and planetary mapping (Gaia, TESS, JWST, Mars/Moon), quantum computing (Qiskit, VQE, error mitigation), with reproduction and uncertainty |
+| `ai-model-negotiator` | مذاکره و همکاری با همه‌ی هوش‌های مصنوعی دیگر | Treat other AI models as an auditable council: route per task, poll in parallel, adjudicate disagreement by verification not voting, structured debate, scoreboard of accuracy, cost and calibration |
 | `autonomous-agent-swarm` | گروه ایجنت‌های خودسازمان‌ده: فکر، پژوهش همه‌جانبه، رصد بازار و رقبا، اختراع، کتابخانه و دیتابیس، شورای روزانه، زبان SAL، خودبه‌روزرسانی ماهانه | Self-organising agent swarm: units form on demand, a deliberate thinking engine (debate, pre-mortems, decision records, learning), autonomy policy with budgets and kill switch, code, APIs, other AI models, scaling to thousands |
 | `agent-company` | اداره‌ی کار یک شرکت با تیمی از ایجنت‌های تخصصی | Runs a company's work with specialist agents: org design, role cards, parallel waves, review gates, approval gates, and the infrastructure (Claude Code subagents, board, shared memory) |
 | `skill-forge` | کارخانه‌ی اسکیل: ساخت، انتشار و گسترش مجموعه‌ی اسکیل برای هر کس | Skill factory: finds GitHub gaps, writes and validates skills, packages a repo + marketplace, publishes, proposes the next skills |

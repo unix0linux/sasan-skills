@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 (2026-11-28)
+- Added `genesis-architect`: GENESIS first-principles architect doctrine with a nine-step creation sequence, invariant laws, explicit limits and a self-evolution loop.
+- Added `computational-discovery-lab`: frontier computational research for materials, space/planetary mapping and quantum computing, with method validation before any new claim.
+- Added `ai-model-negotiator`: multi-model routing, parallel polling, evidence-based adjudication, structured debate and a per-model scoreboard.
+
 ## 1.5.0 (2026-11-28)
 - `autonomous-agent-swarm` 2.0: multi-source research engine, do-the-real-work fallback ladder, weekly market and competitor intelligence, invention engine, own library and database, daily agent council, SAL agent language, monthly self-update, 99% autonomy-rate target.
 
