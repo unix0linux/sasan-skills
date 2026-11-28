@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.0 (2026-11-28)
+- Added `zal-autogenesis` plus two enforcing validators: `tools/zalmsg.py` (ZAL-MSG/1 — evidence required on REPORT/CHALLENGE/DECIDE, secrets rejected, authority-escalation and oversight-disabling payloads rejected) and `tools/orchestra.py` (DAG, child authority never exceeding parent, child budgets inside parent share, depth/agent/cost/retry caps, acceptance test required per task, nothing runnable after STOP). 22 tests pass.
+- **Benchmark verdict: INCONCLUSIVE** (baseline 2.182 -> 2.238, better 1, worse 0, sign test p=1.000). One case improved (`agent-swarm-architecture` 1.83 -> 2.67), none regressed, so the capability is kept, but **no improvement to the stack is claimed**. The benchmark is telling us it has no case covering governance enforcement; that gap goes to benchmark v2 rather than being patched into the frozen set.
+- Candidate scores recorded in `tools/bench/candidate.autogenesis.json`.
+
 ## 1.13.1 (2026-11-28)
 - Added `tools/bench/baseline.v1.json`: the real AEON benchmark — 15 tasks from actual use, scored on observed outcomes, including five the stack handled badly. Baseline mean 2.18/3; weakest criterion testability 1.79.
 - The monthly scheduled task now scores a candidate on these frozen cases and must obey the verdict; rejected attempts are recorded rather than discarded.

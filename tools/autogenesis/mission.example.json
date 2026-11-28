@@ -1,0 +1,10 @@
+{"mission_id":"m-001","goal":"Raise stack testability above 2.5","acceptance":"bench.py compare returns ADOPT",
+ "status":"active","caps":{"max_cost":100,"max_agents":12,"max_depth":3,"max_retries":2},
+ "tasks":[
+  {"id":"root","authority":"budgeted","budget":100,"acceptance":"all children verified"},
+  {"id":"audit","parent":"root","authority":"observe","budget":10,"acceptance":"organ_audit runs clean","depends_on":[]},
+  {"id":"find-weak","parent":"root","authority":"observe","budget":10,"acceptance":"5 weakest cases listed","depends_on":["audit"]},
+  {"id":"api-check","parent":"root","authority":"reversible","budget":25,"acceptance":"every documented endpoint returns 200 or is removed","depends_on":["find-weak"]},
+  {"id":"regex-testset","parent":"root","authority":"reversible","budget":20,"acceptance":"labelled test set, zero false positives","depends_on":["find-weak"]},
+  {"id":"score","parent":"root","authority":"draft","budget":15,"acceptance":"candidate scored on frozen cases","depends_on":["api-check","regex-testset"]},
+  {"id":"release","parent":"root","authority":"draft","budget":10,"acceptance":"verdict obeyed","depends_on":["score"]}]}
