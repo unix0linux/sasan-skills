@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0 (2026-11-28) — JAVIDAN v2
+- Added `zal-javidan` and `tools/javidan/javidan2.py`. The v1 cryptography was sound and survived a 10/10 adversarial battery run here: wrong password, tampered ciphertext, tampered salt, tampered nonce, truncation and bad magic all rejected; no overwriting; no identity-folder reuse.
+- **Closed gap 1 — backup and identity were unconnected.** ZJV1 carried no key id and no signature, so anyone with the password could produce a file that restored cleanly, and a restored file could not say whose it was. ZJV2 names the owning key in the header (inside the AEAD associated data) and signs the whole record with the Ed25519 identity. Restoring with the wrong vault now fails with an explicit mismatch.
+- **Closed gap 2 — the promised recovery test did not exist.** `verify` restores to a temporary file, compares the SHA-256 against the original, checks the signature, writes nothing beside the user's files, and deletes the copy. A backup nobody has restored is a hope, not a backup.
+- ZJV1 files still restore and are reported as unsigned with unprovable origin rather than silently treated as equivalent. 15 tests pass.
+
 ## 2.2.1 (2026-11-28)
 - `linux-live-iso-builder` was the oldest skill in the collection and had never been tested. It is now backed by `tools/liveiso/`: `build_min.sh` builds a hybrid BIOS+UEFI ISO and `verify.py` boots it in QEMU over serial and asserts the boot marker. **5/5 checks pass** — ISO built (11.6 MiB), El Torito carries both BIOS and UEFI images, GRUB 2.12 started, the default entry ran.
 - The skill now states plainly what the verification covers (structure, hybrid boot path, GRUB execution) and what it does not (a full Debian live system needs live-build, debootstrap, root and loop devices, which a sandbox cannot provide). `verify.py --iso yourimage.iso` applies the same five checks to an ISO built elsewhere.

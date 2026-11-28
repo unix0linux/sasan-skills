@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "Sasan Skills marketplace",
-    "version": "2.2.1"
+    "version": "2.3.0"
   },
   "plugins": [
     {
       "name": "sasan-skills",
       "source": "./",
       "description": "MIRAS (میراث): 22 expert agent skills built around one core. ZĀL is the creator; MIRAS is the inheritance. A single core skill (miras) opens every mission with a capability audit proved by running things, picks the depth the problem needs, and routes to specialists: autonomous agent missions, measured evolution, biomedical literature research, materials/astronomy/quantum computation, space systems, artificial life, multi-model councils, feasibility verdicts, deep-web and world-library research, Persian language, forecasting, zero-knowledge proofs, Linux live ISOs, crypto systems, antivirus engines, radio and satellite comms, and impartial philosophy and religion reasoning. Seven runnable validators back the claims.",
-      "version": "2.2.1",
+      "version": "2.3.0",
       "author": {
         "name": "Sasan"
       },
