@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.0 (2026-11-28)
+- Added `aeon-benchmark`, closing the last structural gap: measured evolution instead of assumed improvement.
+- Added `tools/bench.py` with 12 passing tests — rubric validation, per-case deltas, sign test, regression and critical-defect blocking.
+- Added `tools/organ_audit.py`: maps the 30 ZAL Omega-infinity cognitive organs onto the skills that exist and reports COVERED / WEAK / GAP.
+
 ## 1.12.0 (2026-11-28)
 - ZĀL Ω: added the three engines the stack lacked — `dream-engineering` (technology-gap measurement and a plain feasibility verdict), `artificial-life-lab` (digital evolution, emergence, cognitive architectures), `space-systems-engineering` (mission design, propulsion trades, habitats, autonomy).
 - `zal-origin` 2.1: full Ω command set as a routing table into the stack.

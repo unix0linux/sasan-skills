@@ -1,0 +1,7 @@
+{"version":"stack-1.12.0","note":"Seed cases. Replace with YOUR real past tasks whose answers you know.","cases":[
+ {"id":"research-gap-hiv","scores":{"evidence":2,"feasibility":2,"testability":2,"novelty":1,"reproducibility":1,"permission":3}},
+ {"id":"build-xlsx-report","scores":{"evidence":2,"feasibility":3,"testability":2,"novelty":1,"reproducibility":2,"permission":3}},
+ {"id":"feasibility-verdict","scores":{"evidence":1,"feasibility":2,"testability":2,"novelty":2,"reproducibility":1,"permission":3}},
+ {"id":"agent-org-design","scores":{"evidence":1,"feasibility":2,"testability":1,"novelty":2,"reproducibility":1,"permission":3}},
+ {"id":"competitor-weekly-diff","scores":{"evidence":2,"feasibility":2,"testability":2,"novelty":1,"reproducibility":2,"permission":3}},
+ {"id":"orbital-delta-v","scores":{"evidence":2,"feasibility":2,"testability":3,"novelty":1,"reproducibility":3,"permission":3}}]}
