@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "Sasan Skills marketplace",
-    "version": "1.9.0"
+    "version": "1.10.0"
   },
   "plugins": [
     {
       "name": "sasan-skills",
       "source": "./",
       "description": "21 expert agent skills by Sasan: persian-language-pro, superforecasting, zk-proof-engineering, impossible-problem-solver, linux-live-iso-builder, crypto-trading-systems, antivirus-engine, radio-satellite-comms, sasan-world-libraries, deep-web-research, sasan-master, skill-forge, philosophy-religion-reasoner, agent-company, autonomous-agent-swarm.",
-      "version": "1.9.0",
+      "version": "1.10.0",
       "author": {
         "name": "Sasan"
       },

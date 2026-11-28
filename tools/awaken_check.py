@@ -1,0 +1,33 @@
+"""ZAL::AWAKEN capability proof — reproduce KNOWN results before claiming new ones."""
+import astropy.units as u, astropy.constants as c, numpy as np, sympy as sp
+R=[]
+def chk(name, got, expect, tol, unit=""):
+    err=abs(got-expect)/abs(expect)
+    R.append((name, f"{got:.6g}{unit}", f"{expect:.6g}{unit}", f"{err:.2e}", "PASS" if err<tol else "FAIL"))
+
+# 1. Kepler III: Earth's orbital period from G, M_sun, 1 AU
+T=(2*np.pi*np.sqrt((1*u.au)**3/(c.G*c.M_sun))).to(u.day).value
+chk("Kepler III -> Earth year", T, 365.256, 1e-3, " d")
+# 2. Schwarzschild radius of the Sun (known ~2.953 km)
+rs=(2*c.G*c.M_sun/c.c**2).to(u.km).value
+chk("Schwarzschild radius, Sun", rs, 2.953, 1e-3, " km")
+# 3. Hydrogen ground-state energy from first principles (known -13.6057 eV)
+E=-(c.m_e*c.e.si**4/(8*c.eps0**2*c.h**2)).to(u.eV).value
+chk("Hydrogen ground state", E, -13.6057, 1e-4, " eV")
+# 4. Wien peak for a 5772 K blackbody -> ~501.6 nm
+lam=(c.b_wien/(5772*u.K)).to(u.nm).value
+chk("Wien peak, T=5772K", lam, 501.6, 1e-3, " nm")
+# 5. Symbolic: closed form of sum k^2 -> n(n+1)(2n+1)/6, checked at n=100
+n,k=sp.symbols('n k', positive=True, integer=True)
+s=sp.simplify(sp.summation(k**2,(k,1,n)))
+chk("Sum k^2 closed form @n=100", float(s.subs(n,100)), 338350.0, 1e-12)
+# 6. Numerical vs analytic integral of exp(-x^2) over R -> sqrt(pi)
+from scipy.integrate import quad
+val,_=quad(lambda x: np.exp(-x*x), -np.inf, np.inf)
+chk("Gaussian integral", val, float(np.sqrt(np.pi)), 1e-8)
+
+w=max(len(r[0]) for r in R)
+print(f"{'CHECK'.ljust(w)} | {'COMPUTED':>14} | {'ACCEPTED':>14} | {'REL.ERR':>8} | RESULT")
+print("-"*(w+58))
+for r in R: print(f"{r[0].ljust(w)} | {r[1]:>14} | {r[2]:>14} | {r[3]:>8} | {r[4]}")
+print(f"\n{sum(1 for r in R if r[4]=='PASS')}/{len(R)} passed")

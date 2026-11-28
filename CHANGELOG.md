@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0 (2026-11-28)
+- `zal-origin` 2.0: seventeen cognitive organs (adds SOPHIA, ABYSS, PRISM, MNEMOSYNE), ZAL:: operational commands, a proof standard for the capability audit, bounded child agents that cannot widen their own permissions, and explicit lawful-access limits for ABYSS.
+- Added `tools/awaken_check.py`: runnable environment validation that reproduces known physical and mathematical results and reports relative error.
+- Added the ZĀL logo.
+
 ## 1.9.0 (2026-11-28)
 - Added `zal-origin`: top-level operating protocol that routes the creation stack (zal -> pre-genesis -> apeiron-omega -> genesis-architect -> sasan-master), with a real-capability audit, the nine-step genesis cycle plus abandonment criteria, twelve roles, the four states of missing information, the four kinds of impossible, and versioned architecture with rollback.
 
