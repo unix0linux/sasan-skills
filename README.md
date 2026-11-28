@@ -1,8 +1,8 @@
 # Sasan Skills · اسکیل‌های ساسان
 
-**۱۲ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
+**۱۳ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
 
-12 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
+13 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
 
 نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -35,6 +35,7 @@
 | `crypto-trading-systems` | رمزارز، صرافی، ربات ترید | Token vs chain, exchange architecture (matching engine, ledger, wallets, KYC), trading bots with honest backtesting |
 | `antivirus-engine` | ساخت آنتی‌ویروس (دفاعی) | Hash/YARA/ClamAV detection, PE/ELF heuristics, quarantine, signed updates, EICAR-only testing |
 | `radio-satellite-comms` | ماهواره، رادیو، مخابرات | Satellite tracking, link budgets, SDR/GNU Radio, ham radio, LoRa/Meshtastic, VoIP, lab 4G/5G, licensing |
+| `philosophy-religion-reasoner` | تفکر مستقل و بی‌طرف در فلسفه و دین | Even-handed reasoning on philosophy and religion: classifies what can be known, steelmans every side, checks arguments, cites sources, no verdicts on open questions |
 | `sasan-world-libraries` | کتابخانه‌های بزرگ جهان | Library of Congress, Internet Archive, Open Library, HathiTrust, Gallica, WorldCat, National Library of Iran… |
 | `deep-web-research` | دیپ وب و OSINT دفاعی | Databases search engines don't index (courts, patents, companies, archives) + checking your own data for leaks |
 

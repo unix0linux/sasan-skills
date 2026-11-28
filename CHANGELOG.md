@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0 (2026-11-28)
+- Added `philosophy-religion-reasoner`: careful, independent, even-handed reasoning about philosophy and religion.
+
 ## 1.1.0 (2026-11-28)
 - Added `skill-forge`: builds, validates, publishes and grows a skill collection for anyone on any topic.
 - Fixed plugin manifests: `plugin.json` filled in, `marketplace.json` moved to `.claude-plugin/`.
