@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.0 (2026-11-28)
+- Added `autonomous-agent-swarm`: self-organising agents with a deliberate thinking engine, owner-set autonomy policy, code, APIs, other AI models, and server-scale operation.
+
 ## 1.3.0 (2026-11-28)
 - Added `agent-company`: run a company's work with a team of specialist agents, with review and approval gates and generated infrastructure.
 
