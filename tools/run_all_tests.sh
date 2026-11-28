@@ -40,6 +40,8 @@ run "team generator"               $PY -I tools/teamgen.py --selftest
 run "skills in this repository"    $PY -I tools/skillcheck.py skills
 run "organ coverage"               $PY -I tools/organ_audit.py .
 run "project inventory"            $PY -I tools/inventory.py .
+run "plugin self test"             $PY -I tools/plugincheck.py --selftest
+run "plugin release check"         $PY -I tools/plugincheck.py . --cli
 echo "------------------------------------------"
 echo "$pass passed, $fail failed"
 exit $fail
