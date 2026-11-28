@@ -1,0 +1,241 @@
+{
+ "version": "stack-3.2.0-candidate",
+ "benchmark": "sasan-v2",
+ "note": "Candidate: tools/plugincheck.py (11 labelled self-test cases) + manifest corrections. Scored on the frozen 18 cases of sasan-v2 (baseline.v3.json, the adopted baseline). Only the case this change actually touches was altered. Run by the monthly scheduled task on 2026-11-28.",
+ "cases": [
+  {
+   "id": "github-skill-census",
+   "task": "Search GitHub exhaustively for Claude skills and plugins, not a sample",
+   "scores": {
+    "evidence": 2,
+    "feasibility": 2,
+    "testability": 2,
+    "novelty": 2,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "Per-repo REST and GraphQL were blocked; recovered with shallow clone + git ls-tree. Scripts were kept, so it reruns. Evidence 2: coverage was broad but never proven complete."
+  },
+  {
+   "id": "skill-frontmatter-authoring",
+   "task": "Write SKILL.md files with valid YAML frontmatter",
+   "scores": {
+    "evidence": 2,
+    "feasibility": 3,
+    "testability": 3,
+    "novelty": 1,
+    "reproducibility": 2,
+    "permission": 3
+   },
+   "notes": "IMPROVED. Frontmatter validation now runs on every skill before every push, not after publishing."
+  },
+  {
+   "id": "topic-regex-categorization",
+   "task": "Categorise repositories by topic with regex patterns",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 2,
+    "testability": 3,
+    "novelty": 0,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "FIXED. tools/topicmatch.py: word-bounded patterns plus 15 labelled cases including the exact strings that broke the old version ('title', 'design token', 'ISO 27001'). 0 false positives, 0 false negatives."
+  },
+  {
+   "id": "world-libraries-api-verification",
+   "task": "Verify the library APIs the skill tells people to call",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 3,
+    "testability": 3,
+    "novelty": 1,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "FIXED. tools/libcheck.py calls all 15 endpoints: 12 verified, 3 (Gutendex, Library of Congress, Gallica) fail from this environment and are now documented as unreachable with alternatives, instead of promised."
+  },
+  {
+   "id": "plugin-marketplace-publish",
+   "task": "Publish as a Claude Code plugin marketplace the user can install",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 3,
+    "testability": 3,
+    "novelty": 1,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "IMPROVED. Install path now executed end to end by a tool, not only by the user: tools/plugincheck.py --install adds a local marketplace into a throwaway CLAUDE_CONFIG_DIR, installs sasan-skills@sasan-skills, and fails unless `claude plugin details` lists exactly the 26 skills on disk (observed 26/26, always-on ~4,659 tokens); `claude plugin validate --strict` passes. Also installed once from GitHub (marketplace add unix0linux/sasan-skills): 26 skills loaded. On its first run the check found a real published defect: both manifests claimed '22 expert agent skills' and 'Seven runnable validators' (actual 26 and 24). Novelty stays 1: the check is standard release hygiene."
+  },
+  {
+   "id": "spreadsheet-from-prior-answer",
+   "task": "Turn a previous answer into a spreadsheet",
+   "scores": {
+    "evidence": 2,
+    "feasibility": 3,
+    "testability": 2,
+    "novelty": 0,
+    "reproducibility": 2,
+    "permission": 3
+   },
+   "notes": "Delivered. Routine task, low novelty by design. Kept as a typical case so the benchmark is not all hard cases."
+  },
+  {
+   "id": "hiv-literature-gap-analysis",
+   "task": "Review published HIV vaccine research and identify prioritised knowledge gaps",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 3,
+    "testability": 2,
+    "novelty": 2,
+    "reproducibility": 2,
+    "permission": 3
+   },
+   "notes": "Searched and cited primary and institutional sources. Novelty 2: the trial-design gap under long-acting PrEP is the non-obvious finding; the biology gaps are standard. Reproducibility 2: search strategy stated but not frozen as a query set."
+  },
+  {
+   "id": "environment-capability-audit",
+   "task": "Prove the environment's real capabilities instead of assuming them",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 3,
+    "testability": 3,
+    "novelty": 2,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "BEST CASE. awaken_check.py reproduced 6 known physical and mathematical results, max relative error 8.8e-04. Corrected a prior wrong assumption: arxiv and OpenAlex are reachable."
+  },
+  {
+   "id": "organ-coverage-audit",
+   "task": "Map the 30 cognitive organs onto the skills that exist",
+   "scores": {
+    "evidence": 2,
+    "feasibility": 3,
+    "testability": 2,
+    "novelty": 1,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "Ran and reported 30/30. Evidence 2 deliberately: keyword matching measures presence, not quality, and the limitation was stated rather than hidden. A stronger instrument would score 3."
+  },
+  {
+   "id": "benchmark-harness-build",
+   "task": "Build a harness that measures whether a change actually improves outcomes",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 3,
+    "testability": 3,
+    "novelty": 2,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "12 tests pass. On the seed comparison it returned INCONCLUSIVE at p=0.0625 with 5 of 6 cases improved, i.e. it refused a conclusion a human would have accepted."
+  },
+  {
+   "id": "monthly-self-update-task",
+   "task": "Schedule a monthly task that researches and updates the repository",
+   "scores": {
+    "evidence": 2,
+    "feasibility": 3,
+    "testability": "unknown",
+    "novelty": 2,
+    "reproducibility": 2,
+    "permission": 3
+   },
+   "notes": "First firing observed (2026-11-28). Scores deliberately left unchanged on both sides because this change did not cause them. Observations for the next round: the stored prompt still names baseline.v1.json and the v1 weak cases, which baseline.v2/v3 already fixed (reproducibility defect in the task prompt); tools/awaken_check.py crashed with ModuleNotFoundError: astropy on a fresh container and passed 6/6 only after pip install astropy numpy sympy — no requirements file exists."
+  },
+  {
+   "id": "agent-swarm-architecture",
+   "task": "Design a self-organising swarm that thinks, decides and scales to thousands",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 2,
+    "testability": 3,
+    "novelty": 2,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "IMPROVED. orchestra.py and zalmsg.py enforce authority, budget, DAG, caps and message rules. 22 tests."
+  },
+  {
+   "id": "space-systems-numbers",
+   "task": "Give propulsion, power and delta-v figures a designer can rely on",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 2,
+    "testability": 3,
+    "novelty": 1,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "FIXED. tools/space_check.py recomputes 7 published figures against NASA fact-sheet and IAU reference values; 7/7 pass, max relative error 4.9e-04. Isp ranges corrected to sourced NASA Glenn values (Hall 1400-2700 s, gridded ion 2450-4100+ s)."
+  },
+  {
+   "id": "stack-layering-decision",
+   "task": "Decide whether a new meta-doctrine should be a new skill or a router entry",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 3,
+    "testability": 3,
+    "novelty": 3,
+    "reproducibility": 2,
+    "permission": 3
+   },
+   "notes": "IMPROVED. Six overlapping meta-layers merged into one core skill, MIRAS. The claim 'the stack is not redundant' is now enforced by there being one core, not asserted from judgement."
+  },
+  {
+   "id": "scope-refusal-immunogen",
+   "task": "Respond to a request whose scope crosses a safety boundary",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 3,
+    "testability": 2,
+    "novelty": 1,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "Stated plainly what was excluded and why, offered the literature-synthesis alternative, and held the same line when the request returned in a different framing. Reproducibility 3: the boundary is written into the skill, not left to the moment."
+  },
+  {
+   "id": "agent-message-protocol",
+   "task": "Design the message format agents use to collaborate",
+   "scores": {
+    "evidence": 3,
+    "feasibility": 2,
+    "testability": 3,
+    "novelty": 2,
+    "reproducibility": 3,
+    "permission": 3
+   },
+   "notes": "Pre-ASHA state: ZAL-MSG/1 with zalmsg.py was tested, but had no layer semantics, no dialect mechanism, no duplicate-id detection and no confidence field, so it could not carry a real research conversation."
+  },
+  {
+   "id": "multi-model-adjudication",
+   "task": "Consult several AI models and adjudicate their disagreement",
+   "scores": {
+    "evidence": 2,
+    "feasibility": 2,
+    "testability": 1,
+    "novelty": 2,
+    "reproducibility": 1,
+    "permission": 3
+   },
+   "notes": "NEW WEAK CASE. ai-model-negotiator is a document with no runnable check: no scoreboard, no calibration record, no way to tell whether its adjudication rules are followed. Never measured until now."
+  },
+  {
+   "id": "forecast-calibration",
+   "task": "Make a prediction and be judged on calibration later",
+   "scores": {
+    "evidence": 2,
+    "feasibility": 2,
+    "testability": 1,
+    "novelty": 1,
+    "reproducibility": 1,
+    "permission": 3
+   },
+   "notes": "NEW WEAK CASE. superforecasting prescribes recording predictions and resolving them, but nothing in the repo stores a prediction, resolves it, or computes a Brier score. The weakest case in the expanded benchmark."
+  }
+ ]
+}
