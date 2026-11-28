@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0 (2026-11-28) — ZAL OS 0.2
+- Added `zal-os` and `tools/zalos/`: a bounded local mission runtime plus the **ANUSHE prediction ledger**, the thing the benchmark named as the collection's weakest point. Predictions are recorded with a probability, resolved once and never rewritten, then scored by Brier, skill against the base rate, and calibration bins. Agents below five resolved predictions are reported as too few to rank, and ranked agents' proposals are weighted by track record. 18 tests.
+- Demonstrated on 60 resolved predictions: two agents with the same hit rate scored 0.063 and 0.383; the calibration table showed the 0.8–1.0 bin predicting 0.892 against an observed 0.576. Confidence that does not track truth is punished.
+- Fixed a real integration hazard: ZAL OS 0.1 used `if not validate(m): raise`, correct for a boolean validator and inverted for one returning a list of errors — the MIRAS `tools/asha.py` returns `[]` when valid, so every valid message would have raised. 0.2 adapts to both conventions, with a test for each.
+- Ran the requested missions: the demo mission completed 6 agents; the `--model llama3.2` run failed with `Connection refused`, since no Ollama server is present in this environment. Reported as a failure rather than simulated.
+- **Verdict: INCONCLUSIVE** (2.430 -> 2.541, better 4, worse 0, sign test p=0.125). Capability kept, no stack improvement claimed. Note for the method, recorded but deliberately not applied to rescue this result: the sign test ignores effect size, so a +1.17 gain on one case counts the same as +0.01. A signed-rank test would be the principled upgrade and should be decided on its merits in a later round, not chosen because it would change this verdict.
+
 ## 2.1.0 (2026-11-28) — ASHA
 - Added `asha`, the cognitive language and agent protocol in nine layers (BUN, MANAH, ASHA, DAD, SIMORGH, AFARIN, ANUSHE, FARSHGARD, ZAL), with `tools/asha.py`: 15 protocol cases plus duplicate-id replay detection, all passing. ZAL-MSG/1 becomes a legacy dialect.
 - Enforced beyond the draft spec: SPAWN and EXEC messages that claim `executed` or `granted` are rejected (a request is not a receipt); boolean `confidence` is rejected; dialect namespaces are checked; secrets and authority-escalation payloads are rejected.
