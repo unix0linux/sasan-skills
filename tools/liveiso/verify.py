@@ -23,8 +23,8 @@ def eltorito(iso):
     plat = set(re.findall(r"El Torito boot img :\s+\d+\s+(\w+)", out))
     return plat, out
 
-def boot(iso, seconds=240):
-    cmd = ["qemu-system-x86_64", "-m", "256", "-cdrom", iso, "-boot", "d",
+def boot(iso, seconds=240, mem="256"):
+    cmd = ["qemu-system-x86_64", "-m", mem, "-cdrom", iso, "-boot", "d",
            "-nographic", "-serial", "mon:stdio", "-display", "none"]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=seconds, errors="replace")
@@ -34,7 +34,7 @@ def boot(iso, seconds=240):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--iso")
-    ap.add_argument("--mode", choices=["min", "live", "debian", "zalos"], default="min",
+    ap.add_argument("--mode", choices=["min", "live", "debian", "zalos", "livebuild"], default="min",
                     help="min: GRUB only. live: kernel + busybox userspace. debian: squashfs root, overlay and a login prompt")
     a = ap.parse_args()
     miss = missing()
@@ -55,9 +55,17 @@ def main():
     plat, raw = eltorito(iso)
     checks.append(("El Torito has a BIOS boot image", "BIOS" in plat))
     checks.append(("El Torito has a UEFI boot image", "UEFI" in plat))
-    log = boot(iso)
+    # a full Debian live system needs RAM and time a busybox image does not
+    big = a.mode == "livebuild"
+    log = boot(iso, seconds=420 if big else 240, mem="2560" if big else "256")
     checks.append(("GRUB started under QEMU", "GNU GRUB" in log))
-    if a.mode == "zalos":
+    if a.mode == "livebuild":
+        checks.append(("initramfs ran the live-boot scripts", "/scripts/live" in log))
+        checks.append(("the squashfs on the medium became the root", "filesystem.squashfs" in log))
+        checks.append(("systemd reached its default target", "Reached target" in log))
+        checks.append(("Debian 13 userspace identified itself", "Debian GNU/Linux 13" in log))
+        checks.append(("a login prompt was offered on the serial console", "login:" in log))
+    elif a.mode == "zalos":
         checks.append(("live medium found by the initramfs", "[live] medium:" in log))
         checks.append((f"live root assembled ({SQUASHROOT})", SQUASHROOT in log))
         checks.append(("ZAL-CORE reported organ status", ZALOS in log))

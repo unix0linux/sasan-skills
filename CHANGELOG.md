@@ -1,5 +1,46 @@
 # Changelog
 
+## 3.2.0 (2026-11-29) — the live CD built by Debian's own live-build, and the fifteen defects in the way
+
+Tiers 1-4 built the live system by hand. Tier 5 uses `live-build`, so the result is an
+ordinary Debian 13 with apt, systemd and live-config. Getting there cost fifteen
+defects, each found by running the build and each recorded with its evidence in
+`tools/liveiso/LIVE-BUILD-DEFECTS.md`.
+
+Five were configuration and belong in any `build.sh`: the `trixie/updates` security path
+(404; `debian-security/trixie-security` is 200), a `Contents-*.gz` fetch that 404s and is
+only needed for firmware auto-discovery, `live-config-sysvinit` injected by live-build
+against `systemd-sysv`, `--debian-installer none` rejected as a flavour, and
+`win32-loader` no longer in trixie.
+
+Nine were in live-build itself. The worst writes a stub through a symlink that escapes
+the chroot and **overwrites the host's `/bin/true`** (26936-byte ELF replaced by an
+18-byte script), leaving the chroot with no `start-stop-daemon` so every dpkg upgrade
+aborts. Its isolinux template still symlinks to syslinux paths from 2012; it calls
+`rsvg`, removed from librsvg years ago; its gfxboot block is unguarded; and its grub2
+El Torito image does not boot and carries no UEFI entry.
+
+One was in the payload: the image shipped a test suite with no `pytest` to run it.
+
+The resolution: let live-build build the chroot and squashfs, then assemble the ISO with
+`grub-mkrescue`. `tools/liveiso/build_zal_live.sh` does this end to end.
+`verify.py --mode livebuild` boots the result over a serial console and asserts on nine
+observable facts — 9/9. Beyond the automated checks the login was used (`uid=1000(zal)`,
+Python 3.13.5) and the payload ran inside the booted system: a mission submitted,
+executed (`completed_demo`), 6 notes in SQLite, all from the live medium.
+
+One claim in `linux-live-iso-builder` was retracted: it said a sandboxed container
+usually cannot run live-build with debootstrap. It can, and now does.
+
+Two guessed assertions were caught in my own verifier before they could pass as proof.
+A check for `[live]` in the boot log failed; rather than weaken it, it was replaced with
+two strings live-boot actually prints (`/scripts/live`, `filesystem.squashfs`). An
+earlier conclusion that no user could log in was my own test error - the password was
+never sent - and is corrected here rather than left standing.
+
+Still unproven, and said plainly: UEFI was confirmed as a catalogue entry, never booted
+under OVMF; nothing ran on physical hardware; `hostname=` on the kernel line had no
+effect while `username=` did, and that is undiagnosed.
 ## Not adopted — monthly measured run (2026-11-28): plugin release gate
 **Verdict: INCONCLUSIVE, so nothing was adopted.** Against the current 15-case baseline (`baseline.v2.json`, miras-2.0.0) the score went 2.504 -> 2.516: 1 better, 0 worse, sign test p = 1.000. Scores are in `tools/bench/candidate.plugincheck.json`. No version bump.
 

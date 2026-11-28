@@ -75,7 +75,7 @@ Writing to USB (`dd if=out.iso of=/dev/sdX bs=4M status=progress oflag=sync`) er
 - Don't reuse another distro's name or logo as your own branding.
 - Document default users/passwords; never ship a known root password without telling users.
 
-## Two verified build tiers — run them, do not trust them
+## Five verified build tiers — run them, do not trust them
 `tools/liveiso/build_min.sh` and `tools/liveiso/verify.py` in this repository build a hybrid BIOS+UEFI ISO and then **prove it boots** rather than asserting it.
 
 ### Tier 1 — structure (`build_min.sh`), 5/5 verified 2026-11-28
@@ -182,6 +182,62 @@ sudo PROFILE=privacy TEST_KEYFILE=/path/key.bin DEFAULT_ENTRY=1 ./build_debian_l
 
 **Against real Tails, this is not a replacement.** Tails ships a hardened kernel, AppArmor confinement, a vetted application set, a verified boot chain, MAT for metadata, an emergency shutdown on medium removal, and years of review by people whose safety depends on it. Anyone who needs anonymity to stay safe should use Tails itself, not this. What is here is a reproducible way to build and *measure* such properties.
 
-**What these four tiers prove and what they do not.** Together they prove the ISO structure, the hybrid BIOS+UEFI boot path, GRUB execution, a real Linux kernel boot, a squashfs root with a RAM overlay, and a Debian userspace reaching a login prompt. What they do **not** yet include is persistence across reboots, a graphical desktop, or a signed Secure Boot chain: that needs `live-build` with `debootstrap`, root, working loop devices, and roughly a gigabyte of downloads, which a sandboxed container usually cannot do. For persistence, point the overlay's upper directory at a partition instead of tmpfs. For Secure Boot, sign the EFI binary with a key enrolled in the firmware. `verify.py --iso yourimage.iso` applies the same checks to any ISO, however it was built.
+### Tier 5 — the real `live-build` pipeline (`build_zal_live.sh`), 9/9 verified 2026-11-28
+
+Tiers 1–4 assemble the rootfs by hand. Tier 5 uses Debian's own `live-build`, so the
+result is an ordinary Debian 13 system with `apt`, `systemd` and `live-config` — the
+thing a Knoppix or Tails user expects. It cost **fifteen defects** to get there, every
+one of them found by running the build, and every one written down with its evidence
+in [`tools/liveiso/LIVE-BUILD-DEFECTS.md`](../../tools/liveiso/LIVE-BUILD-DEFECTS.md).
+
+Five are configuration (wrong security archive path; a `Contents-*.gz` fetch that 404s
+and was never needed; `live-config-sysvinit` injected against `systemd-sysv`;
+`--debian-installer none` rejected; `win32-loader` gone from trixie). Nine are in
+`live-build` itself at this version — including one that **overwrites the host's
+`/bin/true`** by writing a stub through a symlink that escapes the chroot, and a
+bootloader template whose symlinks still point at syslinux paths from 2012. One is in
+the payload: the image shipped a test suite it had no `pytest` to run.
+
+```sh
+sudo ./build_zal_live.sh /tmp/work /path/to/payload      # payload lands in /opt/zal
+python3 verify.py --mode livebuild --iso zal-live.iso
+```
+
+```
+ISO exists and is non-trivial                    | PASS
+El Torito has a BIOS boot image                  | PASS
+El Torito has a UEFI boot image                  | PASS
+GRUB started under QEMU                          | PASS
+initramfs ran the live-boot scripts              | PASS
+the squashfs on the medium became the root       | PASS
+systemd reached its default target               | PASS
+Debian 13 userspace identified itself            | PASS
+a login prompt was offered on the serial console | PASS
+
+9/9 checks passed  (iso: 1108316 KiB)
+```
+
+Beyond the automated checks, the login was used: `uid=1000(zal) … 27(sudo)`, Python
+3.13.5, and the payload ran inside the booted system — a mission submitted, executed
+(`completed_demo`) and 6 notes written to SQLite, all from the live medium.
+
+**Two lessons worth keeping.** First, `live-build` builds the chroot well and the ISO
+badly: let it make the squashfs, then assemble the image yourself with `grub-mkrescue`,
+which produces the BIOS *and* UEFI entries live-build's `grub2` stage does not.
+Second, put `serial --unit=0 --speed=115200` in `grub.cfg` and
+`console=tty0 console=ttyS0,115200` on the kernel line — that is what turns "it boots"
+from a claim into a line a script can assert on.
+
+**What these five tiers prove and what they do not.** Together they prove the ISO
+structure, the hybrid BIOS+UEFI boot path, GRUB execution, a real Linux kernel boot, a
+squashfs root with a RAM overlay, a Debian userspace reaching a login prompt, and — at
+tier 5 — a full `live-build` Debian 13 system that logs in and runs its payload. What
+is still **not** proven: UEFI boot was confirmed only as a catalogue entry, never
+booted under OVMF; nothing was tested on physical hardware; `hostname=` on the kernel
+line had no effect while `username=` did, and that is undiagnosed; there is no
+graphical desktop and no signed Secure Boot chain. For persistence, point the overlay's
+upper directory at a partition instead of tmpfs. For Secure Boot, sign the EFI binary
+with a key enrolled in the firmware. `verify.py --iso yourimage.iso` applies the same
+checks to any ISO, however it was built.
 
 **Serial console is the trick that makes a live ISO testable at all.** Adding `serial --unit=0 --speed=115200` plus `terminal_input/terminal_output serial console` to `grub.cfg` lets QEMU capture the boot in text with `-nographic`, so boot success becomes an assertion in a script instead of a human squinting at a screenshot.
