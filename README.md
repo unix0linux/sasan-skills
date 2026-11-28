@@ -33,6 +33,10 @@
 
 Six overlapping meta-layers were merged into one core. The unification was not asserted — it was measured: `tools/bench.py` scored the change on 15 frozen real cases and returned **ADOPT** (mean 2.182 → 2.504, six cases improved, none regressed, sign test p = 0.031).
 
+## راهنما به ده زبان / Guides in ten languages
+
+[English](docs/en.md) · [فارسی](docs/fa.md) · [العربية](docs/ar.md) · [Español](docs/es.md) · [Français](docs/fr.md) · [Deutsch](docs/de.md) · [Русский](docs/ru.md) · [中文](docs/zh.md) · [हिन्दी](docs/hi.md) · [Türkçe](docs/tr.md) — [index](docs/README.md)
+
 ## ابزارهای اجراشدنی / Runnable tools
 
 | Tool | What it proves |
@@ -44,7 +48,7 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | `tools/asha.py` | The ASHA protocol — 15 cases plus duplicate detection |
 | `tools/zalos/` | A running mission orchestrator and prediction ledger — 18 tests |
 | `tools/javidan/` | That a backup can actually be recovered — signature, hash comparison, temporary restore |
-| `tools/liveiso/` | That a live ISO actually boots — builds it, then boots it in QEMU and asserts the marker, 5/5 |
+| `tools/liveiso/` | That a live ISO actually boots — three tiers, up to a Knoppix-style Debian squashfs root reaching a login prompt, 8/8 |
 | `tools/zalmsg.py` · `tools/orchestra.py` | Legacy message dialect and task-graph governance — 22 tests |
 | `tools/bench.py` | Whether a change actually improved anything — 12 tests |
 | `tools/organ_audit.py` | Which cognitive organs the skills cover |

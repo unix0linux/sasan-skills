@@ -113,6 +113,47 @@ python3 verify.py --mode live --iso out.iso
 
 **Kernel selection.** `build_live.sh` takes the newest `/boot/vmlinuz-*` by default; override with `KERNEL=/path/to/vmlinuz`. Needs `busybox-static`, `cpio`, `gzip`, `grub-pc-bin`, `grub-efi-amd64-bin`, `mtools`, `xorriso`, and `qemu-system-x86` to test.
 
-**What these two tiers prove and what they do not.** Together they prove the ISO structure, the hybrid BIOS+UEFI boot path, GRUB execution, a real Linux kernel boot, working userspace and a clean shutdown — the parts that silently break most of the time. They do **not** build a full Debian live system with a persistent squashfs root and a package set: that needs `live-build` with `debootstrap`, root, working loop devices, and roughly a gigabyte of downloads, which a sandboxed container usually cannot do. Build the full image on a real machine or a privileged VM with the live-build recipe above, then run `verify.py --iso yourimage.iso` on the result — the same five checks apply to any ISO.
+
+### Tier 3 — a Knoppix-style Debian live CD (`build_debian_live.sh`), 8/8 verified 2026-11-28
+A **full Debian root filesystem in squashfs**, mounted read-only and made writable by an overlay in RAM. This is the Knoppix architecture, and it is what most people mean by "a live CD".
+| Check | Result |
+|---|---|
+| ISO built (178 MiB, Debian 12 bookworm) | PASS |
+| El Torito carries BIOS and UEFI boot images | PASS |
+| GRUB started under QEMU | PASS |
+| live medium found by the initramfs | PASS |
+| squashfs root mounted with a RAM overlay | PASS |
+| live root assembled | PASS |
+| **Debian userspace booted to a login prompt** | PASS |
+
+Captured from the real serial console:
+```
+[live] looking for the live medium
+[live] medium: /dev/sr0
+[live] overlay root ready (read-only squashfs + RAM upper layer)
+MIRAS-LIVE-SQUASHFS-ROOT-OK
+Debian GNU/Linux 12 MIRAS-live ttyS0
+MIRAS-live login:
+```
+
+```sh
+sudo ./build_debian_live.sh out.iso [rootfs-dir] [label]   # bootstraps Debian if no rootfs given
+sudo python3 verify.py --mode debian --iso out.iso
+```
+
+**How the live root is assembled**, which is the part worth understanding:
+1. GRUB loads the kernel and a small busybox initramfs.
+2. The initramfs inserts `isofs` and `overlay`, then scans `/dev/sr0`, `/dev/cdrom`, `/dev/sda`, `/dev/vda` for a medium carrying `live/filesystem.squashfs`, retrying for ten seconds — CD-ROM devices often appear late.
+3. It mounts the squashfs read-only, a tmpfs sized at 60% of RAM for writes, and joins them with `overlayfs`. If overlay is unavailable it falls back to a read-only root and says so rather than failing silently.
+4. `switch_root` hands control to systemd inside the Debian root.
+
+**Three real defects found and fixed while building this** — each one is the kind that makes a live image look broken for no visible reason:
+- `console=ttyS0,115200 console=tty0` sends output to the *last* console listed, so everything went to the graphics screen and the serial log stayed empty. The order must be `console=tty0 console=ttyS0,115200`.
+- `debootstrap --variant=minbase` does not include **udev**, so systemd never created `/dev/ttyS0` as a device unit, `serial-getty` timed out after 90 seconds, and no login prompt ever appeared. Adding `udev` and `dbus` to the include list fixed it.
+- Kernel modules on Ubuntu are `.ko.zst`; busybox `insmod` cannot read them, so they must be decompressed with `zstd` into the initramfs first.
+
+**Extend it from here.** Put your packages in the `--include` list or install them into the rootfs before `mksquashfs`; add a desktop, a toolchain or a rescue set the same way. The ISO is hybrid, so `dd` it to a USB stick and it boots on real hardware. Persistence is the natural next step: give the overlay's upper directory a partition instead of tmpfs.
+
+**What these three tiers prove and what they do not.** Together they prove the ISO structure, the hybrid BIOS+UEFI boot path, GRUB execution, a real Linux kernel boot, a squashfs root with a RAM overlay, and a Debian userspace reaching a login prompt. What they do **not** yet include is persistence across reboots, a graphical desktop, or a signed Secure Boot chain: that needs `live-build` with `debootstrap`, root, working loop devices, and roughly a gigabyte of downloads, which a sandboxed container usually cannot do. For persistence, point the overlay's upper directory at a partition instead of tmpfs. For Secure Boot, sign the EFI binary with a key enrolled in the firmware. `verify.py --iso yourimage.iso` applies the same checks to any ISO, however it was built.
 
 **Serial console is the trick that makes a live ISO testable at all.** Adding `serial --unit=0 --speed=115200` plus `terminal_input/terminal_output serial console` to `grub.cfg` lets QEMU capture the boot in text with `-nographic`, so boot success becomes an assertion in a script instead of a human squinting at a screenshot.

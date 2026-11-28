@@ -10,6 +10,7 @@ import argparse, os, re, shutil, subprocess, sys, tempfile
 
 MARKER = "MIRAS-LIVE-ISO-BOOT-OK"
 USERSPACE = "MIRAS-LIVE-USERSPACE-OK"
+SQUASHROOT = "MIRAS-LIVE-SQUASHFS-ROOT-OK"
 NEEDED = ("grub-mkrescue", "xorriso", "qemu-system-x86_64")
 
 def missing():
@@ -21,7 +22,7 @@ def eltorito(iso):
     plat = set(re.findall(r"El Torito boot img :\s+\d+\s+(\w+)", out))
     return plat, out
 
-def boot(iso, seconds=120):
+def boot(iso, seconds=240):
     cmd = ["qemu-system-x86_64", "-m", "256", "-cdrom", iso, "-boot", "d",
            "-nographic", "-serial", "mon:stdio", "-display", "none"]
     try:
@@ -32,8 +33,8 @@ def boot(iso, seconds=120):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--iso")
-    ap.add_argument("--mode", choices=["min", "live"], default="min",
-                    help="min: GRUB-only ISO. live: kernel + busybox, must reach userspace")
+    ap.add_argument("--mode", choices=["min", "live", "debian"], default="min",
+                    help="min: GRUB only. live: kernel + busybox userspace. debian: squashfs root, overlay and a login prompt")
     a = ap.parse_args()
     miss = missing()
     if miss:
@@ -43,7 +44,9 @@ def main():
     if not iso:
         tmp = tempfile.mkdtemp(); iso = os.path.join(tmp, "miras-live.iso")
         here = os.path.dirname(os.path.abspath(__file__))
-        script = "build_live.sh" if a.mode == "live" else "build_min.sh"
+        script = {"live": "build_live.sh", "debian": "build_debian_live.sh"}.get(a.mode, "build_min.sh")
+        if a.mode == "debian" and os.geteuid() != 0:
+            print("SKIP: tier 3 needs root (debootstrap, mknod)"); return 77
         subprocess.run([os.path.join(here, script), iso], check=True)
     checks = []
     checks.append(("ISO exists and is non-trivial", os.path.getsize(iso) > 1_000_000))
@@ -52,7 +55,12 @@ def main():
     checks.append(("El Torito has a UEFI boot image", "UEFI" in plat))
     log = boot(iso)
     checks.append(("GRUB started under QEMU", "GNU GRUB" in log))
-    if a.mode == "live":
+    if a.mode == "debian":
+        checks.append(("live medium found by the initramfs", "[live] medium:" in log))
+        checks.append(("squashfs root mounted with a RAM overlay", "overlay root ready" in log))
+        checks.append((f"live root assembled ({SQUASHROOT})", SQUASHROOT in log))
+        checks.append(("Debian userspace booted to a login prompt", "login:" in log))
+    elif a.mode == "live":
         checks.append(("Linux kernel booted", "Linux version" in log or "reboot: Power down" in log))
         checks.append((f"userspace reached and printed {USERSPACE}", USERSPACE in log))
         checks.append(("live system powered down cleanly", "Power down" in log or "reboot:" in log))

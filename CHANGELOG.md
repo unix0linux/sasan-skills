@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0 (2026-11-28) — a real Debian live CD, and ten languages
+- **Tier 3 live CD**: `tools/liveiso/build_debian_live.sh` builds a Knoppix-style image — a full Debian 12 root in squashfs, mounted read-only with an overlayfs upper layer in tmpfs, assembled by a busybox initramfs that scans for the medium, then `switch_root` into systemd. **8/8 verified**, ending at a real `MIRAS-live login:` prompt over serial.
+- `verify.py --mode debian` checks medium discovery, the squashfs+overlay root, live-root assembly and the login prompt, on top of the existing structure and boot checks.
+- Three real defects found and fixed while building it: `console=` order sent all output to the graphics console and left the serial log empty; `--variant=minbase` omits **udev**, so systemd never created `/dev/ttyS0` and `serial-getty` timed out with no login prompt; Ubuntu ships `.ko.zst` modules that busybox `insmod` cannot read and must be decompressed into the initramfs.
+- **Guides in ten languages** under `docs/`: English, Persian, Arabic, Spanish, French, German, Russian, Chinese, Hindi and Turkish. Each says the same thing in the same order — the idea, the three live tiers, build and verify, and the boundaries. The English is the reference if a translation drifts.
+
 ## 2.3.0 (2026-11-28) — JAVIDAN v2
 - Added `zal-javidan` and `tools/javidan/javidan2.py`. The v1 cryptography was sound and survived a 10/10 adversarial battery run here: wrong password, tampered ciphertext, tampered salt, tampered nonce, truncation and bad magic all rejected; no overwriting; no identity-folder reuse.
 - **Closed gap 1 — backup and identity were unconnected.** ZJV1 carried no key id and no signature, so anyone with the password could produce a file that restored cleanly, and a restored file could not say whose it was. ZJV2 names the owning key in the header (inside the AEAD associated data) and signs the whole record with the Ed25519 identity. Restoring with the wrong vault now fails with an explicit mismatch.
