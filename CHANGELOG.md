@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.0 (2026-11-28)
+- ZĀL Ω: added the three engines the stack lacked — `dream-engineering` (technology-gap measurement and a plain feasibility verdict), `artificial-life-lab` (digital evolution, emergence, cognitive architectures), `space-systems-engineering` (mission design, propulsion trades, habitats, autonomy).
+- `zal-origin` 2.1: full Ω command set as a routing table into the stack.
+
 ## 1.11.0 (2026-11-28)
 - Added `zal-bios`: biomedical discovery from the published literature — ten research organs including REJECTOR and ETHOS, a ten-step discovery protocol, source vetting with retraction and replication checks, evidence grading, and an HIV preventive-vaccine mission scoped to literature synthesis, gap analysis and expert-reviewed hypotheses. Explicitly excludes pathogen, immunogen-construct and wet-lab work.
 
