@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.1 (2026-11-28)
+- Added `tools/bench/baseline.v1.json`: the real AEON benchmark — 15 tasks from actual use, scored on observed outcomes, including five the stack handled badly. Baseline mean 2.18/3; weakest criterion testability 1.79.
+- The monthly scheduled task now scores a candidate on these frozen cases and must obey the verdict; rejected attempts are recorded rather than discarded.
+
 ## 1.13.0 (2026-11-28)
 - Added `aeon-benchmark`, closing the last structural gap: measured evolution instead of assumed improvement.
 - Added `tools/bench.py` with 12 passing tests — rubric validation, per-case deltas, sign test, regression and critical-defect blocking.
