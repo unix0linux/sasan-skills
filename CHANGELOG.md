@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.0 (2026-11-29) — KAVEH, and an honest inventory
+- Added `tools/inventory.py`, which does what the ZAL OS specification asks for before any further building: separate implemented capabilities from described ones. **Result: 25 components, 5 verified, 4 implemented, 16 design only — 64% of the collection is documentation.** That number now decides what gets built next.
+- Added `kaveh` with `tools/kaveh.py`, built as a tool rather than a 26th document. It identifies formats by magic, parses the ELF header, section table and `DT_NEEDED` dependencies from first principles, computes Shannon entropy per section to detect packed or encrypted regions, and classifies extracted strings. Executes nothing it analyses.
+- Validated against `readelf -h`, `readelf -S` and `ldd` on real system binaries: entry point, section count, section names and dependency list all match. 12 tests.
+- A test caught a real crash on a truncated ELF header. Malformed input is the normal case in reverse engineering, so the parser now reports the file as damaged instead of raising.
+
 ## 2.6.0 (2026-11-29) — a privacy profile, six of nine verified
 - `PROFILE=privacy` adds Tails-like properties to the Debian live builder, each measured by a self test that runs on every boot.
 - **Verified:** amnesic overlay root; zero swap; host disks never auto-mounted; Tor installed and active; a per-boot self test; and **LUKS encrypted persistence that survived a reboot** — a marker written on one boot was read back on the next.
