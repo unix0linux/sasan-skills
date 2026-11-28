@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 (2026-11-28) — ASHA
+- Added `asha`, the cognitive language and agent protocol in nine layers (BUN, MANAH, ASHA, DAD, SIMORGH, AFARIN, ANUSHE, FARSHGARD, ZAL), with `tools/asha.py`: 15 protocol cases plus duplicate-id replay detection, all passing. ZAL-MSG/1 becomes a legacy dialect.
+- Enforced beyond the draft spec: SPAWN and EXEC messages that claim `executed` or `granted` are rejected (a request is not a receipt); boolean `confidence` is rejected; dialect namespaces are checked; secrets and authority-escalation payloads are rejected.
+- **Benchmark expanded to v2 (18 cases)** after it twice reported it could not see a change. Added: `agent-message-protocol`, `multi-model-adjudication`, `forecast-calibration`. The baseline was re-scored on the full expanded set, as the method requires.
+- **Verdict: INCONCLUSIVE** (2.430 -> 2.448, better 1, worse 0, p=1.000). The capability is kept, no stack improvement is claimed. The expansion revealed the two new weakest cases: `forecast-calibration` 1.67 and `multi-model-adjudication` 1.83 — nothing in the repo records a prediction, resolves it, or scores a model's track record.
+
 ## 2.0.0 (2026-11-28) — MIRAS
 The collection is named **MIRAS (میراث)**. ZĀL is the creator; MIRAS is the inheritance.
 

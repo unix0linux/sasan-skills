@@ -6,9 +6,9 @@
 <p align="center"><img src="assets/zal-logo.png" alt="ZĀL ∅ — Creator of Creators" width="320"></p>
 
 
-**۲۲ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
+**۲۳ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
 
-22 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
+23 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
 
 هسته‌ی واحد: `miras` · نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -41,7 +41,8 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | `tools/libcheck.py` | Every documented library endpoint, by calling it — 12/15 verified, 3 documented as unreachable |
 | `tools/space_check.py` | Every published space figure, by recomputation against NASA and IAU references — 7/7 |
 | `tools/topicmatch.py` | Topic matching, against 15 labelled cases — 0 false positives, 0 false negatives |
-| `tools/zalmsg.py` · `tools/orchestra.py` | Agent message and task-graph governance — 22 tests |
+| `tools/asha.py` | The ASHA protocol — 15 cases plus duplicate detection |
+| `tools/zalmsg.py` · `tools/orchestra.py` | Legacy message dialect and task-graph governance — 22 tests |
 | `tools/bench.py` | Whether a change actually improved anything — 12 tests |
 | `tools/organ_audit.py` | Which cognitive organs the skills cover |
 
@@ -50,6 +51,7 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | Skill | کاربرد | What it does |
 |---|---|---|
 | **`miras`** | **هسته‌ی واحد: حسابرسی توانایی، انتخاب عمق، موتور فکر، مسیریابی** | **The single core. Capability audit proved by running things, depth selection (route / build / architect / pre-genesis), the thinking engine, four states of missing information, four kinds of impossible, and the routing table. Replaces six overlapping meta-layers** |
+| `asha` | اَشا: زبان شناختی و پروتکل همکاری چندعاملی در نُه لایه | The cognitive language and agent protocol: nine layers separating identity, claim, evidence, contract, messaging, creation, memory, evolution and delivery; evidence required on CLAIM/DECISION/RESULT; SPAWN and EXEC are requests, never grants or receipts; duplicate-id replay protection; namespaced dialects. Validator in tools/asha.py |
 | `zal-autogenesis` | AUTOGENESIS: اجرای خودگردان مأموریت با اعتبارسنج اجراشدنی | Self-running missions with enforcement, not prose: employer contract, HIVE agent contracts, ORCHESTRA wave scheduling with DAG/authority/budget/depth caps, ZAL-MSG/1 auditable messages that carry no permission and no secrets, SYNOD evidence-based councils, access-scoped ledger, measured release. Validators in tools/zalmsg.py and tools/orchestra.py, 22 tests |
 | `aeon-benchmark` | AEON: سنجش واقعی اینکه یک تغییر، نتیجه را بهتر کرده یا نه | Measured evolution: build a benchmark from real past tasks, score on a fixed 0–3 rubric, compare candidate against baseline on frozen cases, sign test, block adoption on any regression or critical defect, keep a rollback. Runnable harness in tools/bench.py |
 | `dream-engineering` | موتور رؤیا: سنجش فاصله‌ی فناوری تا هدف و حکم صریح | DREAM ENGINE: restate the ambition as an outcome, find the governing laws with numbers, measure the technology gap axis by axis, name the binding constraint, design direct, flanking, staged and wait-and-watch routes, and deliver a verdict — achievable, blocked pending discovery, or incompatible with known law |
