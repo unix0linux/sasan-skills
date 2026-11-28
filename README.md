@@ -25,7 +25,7 @@
 
 | Skill | کاربرد | What it does |
 |---|---|---|
-| `autonomous-agent-swarm` | گروه ایجنت‌های خودسازمان‌ده که فکر می‌کنند و مستقل تصمیم می‌گیرند | Self-organising agent swarm: units form on demand, a deliberate thinking engine (debate, pre-mortems, decision records, learning), autonomy policy with budgets and kill switch, code, APIs, other AI models, scaling to thousands |
+| `autonomous-agent-swarm` | گروه ایجنت‌های خودسازمان‌ده: فکر، پژوهش همه‌جانبه، رصد بازار و رقبا، اختراع، کتابخانه و دیتابیس، شورای روزانه، زبان SAL، خودبه‌روزرسانی ماهانه | Self-organising agent swarm: units form on demand, a deliberate thinking engine (debate, pre-mortems, decision records, learning), autonomy policy with budgets and kill switch, code, APIs, other AI models, scaling to thousands |
 | `agent-company` | اداره‌ی کار یک شرکت با تیمی از ایجنت‌های تخصصی | Runs a company's work with specialist agents: org design, role cards, parallel waves, review gates, approval gates, and the infrastructure (Claude Code subagents, board, shared memory) |
 | `skill-forge` | کارخانه‌ی اسکیل: ساخت، انتشار و گسترش مجموعه‌ی اسکیل برای هر کس | Skill factory: finds GitHub gaps, writes and validates skills, packages a repo + marketplace, publishes, proposes the next skills |
 | `sasan-master` | ارکستراتور همه‌ی کارهای پیچیده | Orchestrator: intent → plan → route to the best skill → research → build → adversarial verification → deliver |

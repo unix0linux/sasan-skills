@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.0 (2026-11-28)
+- `autonomous-agent-swarm` 2.0: multi-source research engine, do-the-real-work fallback ladder, weekly market and competitor intelligence, invention engine, own library and database, daily agent council, SAL agent language, monthly self-update, 99% autonomy-rate target.
+
 ## 1.4.0 (2026-11-28)
 - Added `autonomous-agent-swarm`: self-organising agents with a deliberate thinking engine, owner-set autonomy policy, code, APIs, other AI models, and server-scale operation.
 
