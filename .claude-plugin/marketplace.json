@@ -1,0 +1,15 @@
+{
+  "name": "sasan-skills",
+  "owner": { "name": "Sasan" },
+  "metadata": { "description": "Sasan Skills marketplace", "version": "1.0.0" },
+  "plugins": [
+    {
+      "name": "sasan-skills",
+      "source": "./",
+      "description": "11 expert agent skills by Sasan: persian-language-pro, superforecasting, zk-proof-engineering, impossible-problem-solver, linux-live-iso-builder, crypto-trading-systems, antivirus-engine, radio-satellite-comms, sasan-world-libraries, deep-web-research, sasan-master.",
+      "version": "1.0.0",
+      "author": { "name": "Sasan" },
+      "license": "MIT"
+    }
+  ]
+}
