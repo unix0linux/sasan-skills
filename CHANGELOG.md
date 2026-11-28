@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.0 (2026-11-28)
+- Added `pre-genesis`: the layer before a problem exists — question genesis, blind-spot analysis, language and notation genesis, alternative logics, inference from traces, and the substrate rule.
+
 ## 1.7.0 (2026-11-28)
 - Added `apeiron-omega`: recursive meta-architecture with twelve modules around one core (NOESIS, OMNIS, VERITAS, NEXUS, ORACLE, FORGE, PRISM, CHRONOS, AEON, COSMOS, AXIOM, GENESIS), each producing an inspectable artifact.
 
