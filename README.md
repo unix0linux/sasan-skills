@@ -43,13 +43,13 @@
 
 **Claude Code (plugin marketplace):**
 ```
-/plugin marketplace add <your-github-username>/sasan-skills
+/plugin marketplace add unix0linux/sasan-skills
 /plugin install sasan-skills@sasan-skills
 ```
 
 **Any agent (skills CLI):**
 ```bash
-npx skills add <your-github-username>/sasan-skills
+npx skills add unix0linux/sasan-skills
 ```
 
 **Claude (claude.ai، دسکتاپ، موبایل):** هر پوشه‌ی داخل `skills/` را جدا zip کنید و در Settings → Capabilities → Skills بارگذاری کنید (یا فایل‌های zip آماده در Releases).
