@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.11.0 (2026-11-28)
+- Added `zal-bios`: biomedical discovery from the published literature — ten research organs including REJECTOR and ETHOS, a ten-step discovery protocol, source vetting with retraction and replication checks, evidence grading, and an HIV preventive-vaccine mission scoped to literature synthesis, gap analysis and expert-reviewed hypotheses. Explicitly excludes pathogen, immunogen-construct and wet-lab work.
+
 ## 1.10.0 (2026-11-28)
 - `zal-origin` 2.0: seventeen cognitive organs (adds SOPHIA, ABYSS, PRISM, MNEMOSYNE), ZAL:: operational commands, a proof standard for the capability audit, bounded child agents that cannot widen their own permissions, and explicit lawful-access limits for ABYSS.
 - Added `tools/awaken_check.py`: runnable environment validation that reproduces known physical and mathematical results and reports relative error.
