@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0 (2026-11-28)
+- Added `agent-company`: run a company's work with a team of specialist agents, with review and approval gates and generated infrastructure.
+
 ## 1.2.0 (2026-11-28)
 - Added `philosophy-religion-reasoner`: careful, independent, even-handed reasoning about philosophy and religion.
 

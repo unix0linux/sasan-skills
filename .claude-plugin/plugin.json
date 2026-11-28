@@ -1,7 +1,7 @@
 {
   "name": "sasan-skills",
-  "version": "1.2.0",
-  "description": "Sasan Skills: 13 expert agent skills for the gaps GitHub's 57,000 skills leave open: Persian language, superforecasting, zero-knowledge proofs, impossible problems, Linux live ISOs, crypto and trading systems, antivirus engines, radio and satellite comms, world libraries, deep-web research, a master orchestrator, and a skill factory, and impartial philosophy and religion reasoning.",
+  "version": "1.3.0",
+  "description": "Sasan Skills: 14 expert agent skills for the gaps GitHub's 57,000 skills leave open: Persian language, superforecasting, zero-knowledge proofs, impossible problems, Linux live ISOs, crypto and trading systems, antivirus engines, radio and satellite comms, world libraries, deep-web research, a master orchestrator, and a skill factory, and impartial philosophy and religion reasoning, and a multi-agent company orchestrator.",
   "author": {
     "name": "Sasan"
   },
@@ -20,6 +20,8 @@
     "libraries",
     "osint",
     "philosophy",
-    "religion"
+    "religion",
+    "multi-agent",
+    "subagents"
   ]
 }

@@ -1,8 +1,8 @@
 # Sasan Skills · اسکیل‌های ساسان
 
-**۱۳ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
+**۱۴ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
 
-13 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
+14 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
 
 نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -25,6 +25,7 @@
 
 | Skill | کاربرد | What it does |
 |---|---|---|
+| `agent-company` | اداره‌ی کار یک شرکت با تیمی از ایجنت‌های تخصصی | Runs a company's work with specialist agents: org design, role cards, parallel waves, review gates, approval gates, and the infrastructure (Claude Code subagents, board, shared memory) |
 | `skill-forge` | کارخانه‌ی اسکیل: ساخت، انتشار و گسترش مجموعه‌ی اسکیل برای هر کس | Skill factory: finds GitHub gaps, writes and validates skills, packages a repo + marketplace, publishes, proposes the next skills |
 | `sasan-master` | ارکستراتور همه‌ی کارهای پیچیده | Orchestrator: intent → plan → route to the best skill → research → build → adversarial verification → deliver |
 | `impossible-problem-solver` | حل مسئله‌های «غیرممکن» | Tests ideas against physics, math and computation limits, then reframes with first principles, TRIZ and Fermi estimates |
