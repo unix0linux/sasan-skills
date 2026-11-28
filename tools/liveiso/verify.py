@@ -9,6 +9,7 @@ marker to appear. An ISO that was never booted is a file, not a live CD.
 import argparse, os, re, shutil, subprocess, sys, tempfile
 
 MARKER = "MIRAS-LIVE-ISO-BOOT-OK"
+USERSPACE = "MIRAS-LIVE-USERSPACE-OK"
 NEEDED = ("grub-mkrescue", "xorriso", "qemu-system-x86_64")
 
 def missing():
@@ -30,7 +31,10 @@ def boot(iso, seconds=120):
         return (e.stdout or b"").decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--iso"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--iso")
+    ap.add_argument("--mode", choices=["min", "live"], default="min",
+                    help="min: GRUB-only ISO. live: kernel + busybox, must reach userspace")
+    a = ap.parse_args()
     miss = missing()
     if miss:
         print("SKIP: missing tools:", ", ".join(miss)); return 77   # not a failure, an unmet precondition
@@ -39,7 +43,8 @@ def main():
     if not iso:
         tmp = tempfile.mkdtemp(); iso = os.path.join(tmp, "miras-live.iso")
         here = os.path.dirname(os.path.abspath(__file__))
-        subprocess.run([os.path.join(here, "build_min.sh"), iso], check=True)
+        script = "build_live.sh" if a.mode == "live" else "build_min.sh"
+        subprocess.run([os.path.join(here, script), iso], check=True)
     checks = []
     checks.append(("ISO exists and is non-trivial", os.path.getsize(iso) > 1_000_000))
     plat, raw = eltorito(iso)
@@ -47,7 +52,12 @@ def main():
     checks.append(("El Torito has a UEFI boot image", "UEFI" in plat))
     log = boot(iso)
     checks.append(("GRUB started under QEMU", "GNU GRUB" in log))
-    checks.append((f"default entry ran and printed {MARKER}", MARKER in log))
+    if a.mode == "live":
+        checks.append(("Linux kernel booted", "Linux version" in log or "reboot: Power down" in log))
+        checks.append((f"userspace reached and printed {USERSPACE}", USERSPACE in log))
+        checks.append(("live system powered down cleanly", "Power down" in log or "reboot:" in log))
+    else:
+        checks.append((f"default entry ran and printed {MARKER}", MARKER in log))
     w = max(len(c[0]) for c in checks)
     for name, ok in checks:
         print(f"{name.ljust(w)} | {'PASS' if ok else 'FAIL'}")

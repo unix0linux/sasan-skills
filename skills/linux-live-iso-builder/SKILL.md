@@ -75,10 +75,10 @@ Writing to USB (`dd if=out.iso of=/dev/sdX bs=4M status=progress oflag=sync`) er
 - Don't reuse another distro's name or logo as your own branding.
 - Document default users/passwords; never ship a known root password without telling users.
 
-## Verified build — run it, do not trust it
+## Two verified build tiers — run them, do not trust them
 `tools/liveiso/build_min.sh` and `tools/liveiso/verify.py` in this repository build a hybrid BIOS+UEFI ISO and then **prove it boots** rather than asserting it.
 
-Verified on 2026-11-28 in a container, 5/5 checks:
+### Tier 1 — structure (`build_min.sh`), 5/5 verified 2026-11-28
 | Check | Result |
 |---|---|
 | ISO built and non-trivial (11.6 MiB) | PASS |
@@ -89,6 +89,30 @@ Verified on 2026-11-28 in a container, 5/5 checks:
 
 Required packages (Debian/Ubuntu): `xorriso squashfs-tools grub-pc-bin grub-efi-amd64-bin mtools dosfstools qemu-system-x86`.
 
-**What this proves and what it does not.** It proves the ISO structure, the hybrid boot path and GRUB execution — the parts that silently break most of the time. It does **not** build a full Debian live system: that needs `live-build` with `debootstrap`, root, working loop devices, and roughly a gigabyte of downloads, which a sandboxed container usually cannot do. Build the full image on a real machine or a privileged VM with the live-build recipe above, then run `verify.py --iso yourimage.iso` on the result — the same five checks apply to any ISO.
+### Tier 2 — a real Linux live system (`build_live.sh`), 7/7 verified 2026-11-28
+Kernel plus a busybox initramfs, so the image reaches **userspace**, not just a bootloader.
+| Check | Result |
+|---|---|
+| ISO built (27 MiB) | PASS |
+| El Torito carries BIOS and UEFI boot images | PASS |
+| GRUB started under QEMU | PASS |
+| **Linux kernel booted** | PASS |
+| **userspace reached and printed its marker** | PASS |
+| live system powered down cleanly | PASS |
+Captured from the serial console of the real boot: kernel `6.8.0-151-generic`, arch `x86_64`, 458 MB RAM, `busybox v1.36.1` as init, clean `reboot: Power down` at 4.5 s.
+
+```sh
+./build_live.sh out.iso [payload-dir] [label]
+python3 verify.py --mode live            # build and boot-test in one command
+python3 verify.py --mode live --iso out.iso
+```
+
+**Payload.** A directory passed as the second argument is copied to `/payload` in the live system, and `/payload/autorun.sh` runs automatically at boot. Verified: an ISO carrying this repository's skill list booted, ran the payload and printed the names back over serial. This is how a live image becomes a tool rather than a demo — put your script, dataset or installer in the payload directory.
+
+**Interactive mode.** The second GRUB entry boots with `miras.shell` on the kernel command line and drops to a real shell on the console instead of powering off. Everything runs from RAM; nothing on the host disk is mounted or modified.
+
+**Kernel selection.** `build_live.sh` takes the newest `/boot/vmlinuz-*` by default; override with `KERNEL=/path/to/vmlinuz`. Needs `busybox-static`, `cpio`, `gzip`, `grub-pc-bin`, `grub-efi-amd64-bin`, `mtools`, `xorriso`, and `qemu-system-x86` to test.
+
+**What these two tiers prove and what they do not.** Together they prove the ISO structure, the hybrid BIOS+UEFI boot path, GRUB execution, a real Linux kernel boot, working userspace and a clean shutdown — the parts that silently break most of the time. They do **not** build a full Debian live system with a persistent squashfs root and a package set: that needs `live-build` with `debootstrap`, root, working loop devices, and roughly a gigabyte of downloads, which a sandboxed container usually cannot do. Build the full image on a real machine or a privileged VM with the live-build recipe above, then run `verify.py --iso yourimage.iso` on the result — the same five checks apply to any ISO.
 
 **Serial console is the trick that makes a live ISO testable at all.** Adding `serial --unit=0 --speed=115200` plus `terminal_input/terminal_output serial console` to `grub.cfg` lets QEMU capture the boot in text with `-nographic`, so boot success becomes an assertion in a script instead of a human squinting at a screenshot.
