@@ -25,6 +25,19 @@ run "agent governance"             $PY -I tools/autogenesis/test_autogenesis.py
 run "KAVEH binary analysis"        $PY -I tools/kaveh_t/test_kaveh.py
 run "JAVIDAN backup + recovery"    $PY -I tools/javidan/test_javidan2.py
 run "ZAL OS runtime + ledger"      $PY -I tools/zalos/test_zalos.py
+run "Persian text linter"          $PY -I tools/persian_lint.py --selftest
+run "defensive file scanner"       $PY -I tools/avscan.py --selftest
+run "radio and orbital formulas"   $PY -I tools/radiocalc.py --selftest
+run "zero-knowledge primitives"    $PY -I tools/zkdemo.py
+run "multi-model scoreboard"       $PY -I tools/modelboard.py --selftest
+run "trading backtester"           $PY -I tools/backtest.py --selftest
+run "digital evolution"            $PY -I tools/alife.py --selftest
+run "feasibility gap calculator"   $PY -I tools/gapcalc.py --selftest
+run "argument structure checker"   $PY -I tools/argcheck.py --selftest
+run "skill validator"              $PY -I tools/skillcheck.py --selftest
+run "materials and quantum values" $PY -I tools/matcheck.py
+run "team generator"               $PY -I tools/teamgen.py --selftest
+run "skills in this repository"    $PY -I tools/skillcheck.py skills
 run "organ coverage"               $PY -I tools/organ_audit.py .
 run "project inventory"            $PY -I tools/inventory.py .
 echo "------------------------------------------"

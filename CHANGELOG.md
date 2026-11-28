@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.1.0 (2026-11-29) — every design-only skill now has a tool
+Sixteen skills were documentation with no runnable backing. All sixteen now ship a tool with its own self test, and **every one of them caught a real defect while being built**.
+
+| Skill | Tool | Verified |
+|---|---|---|
+| persian-language-pro | `persian_lint.py` | 7 labelled cases, fixes checked for idempotence |
+| antivirus-engine | `avscan.py` | 8 scanner cases including EICAR; detection only |
+| radio-satellite-comms | `radiocalc.py` | 8/8 formulas against published references |
+| zk-proof-engineering | `zkdemo.py` | 12/12 Schnorr, Pedersen and Merkle properties |
+| ai-model-negotiator | `modelboard.py` | 10/10 adjudication properties |
+| crypto-trading-systems | `backtest.py` | 10/10, including no-look-ahead and seed variance |
+| artificial-life-lab | `alife.py` | 10/10 against a drift-only null model |
+| dream-engineering | `gapcalc.py` | 9/9 feasibility rules |
+| philosophy-religion-reasoner | `argcheck.py` | 13/13 validity and fallacy checks |
+| skill-forge | `skillcheck.py` | 7/7 rules; the repo passes with 0 fatal issues |
+| computational-discovery-lab | `matcheck.py` | 10/10 values from first principles |
+| deep-web-research, zal-bios | `srcsearch.py` | 7/7 against live endpoints, 5 of 6 sources answered |
+| superforecasting | `zalos/ledger.py` | 18 tests, Brier and calibration |
+| agent-company, autonomous-agent-swarm | `teamgen.py` | 11/11, validated through `orchestra.py` |
+
+**Defects the tools found in their own authors' work**, each fixed:
+- Two reference values recalled from memory were wrong: the horizon slant range at 408 km (2293 km recalled, 2316.29 km derived) and the electron thermal de Broglie wavelength. Both references are now derived rather than remembered.
+- Copper's Debye temperature was computed from the arithmetic mean sound speed instead of the 1/v³ Debye average, a 48% error from the wrong input.
+- A Schnorr test proved over one message and verified against another; the failure was message binding working correctly.
+- A backtest assertion encoded a belief that a trend strategy cannot beat buy-and-hold on a random walk. It can, on a single path. The test now checks the real property: results swing by more than 50 points across twenty seeds.
+- Budget rounding pushed a generated team one cent over its parent budget, and `orchestra.py` rejected it.
+- `ZAL-TEST-SUITE` now runs **24 suites, 24 passing**.
+
 ## 3.0.0 (2026-11-29) — ZAL OS 1.0-alpha boots
 - **`PROFILE=zalos` builds a bootable image that reaches the operator interface**, not a login prompt. Verified 9/9 in QEMU: hybrid BIOS+UEFI, squashfs+overlay root, ZAL-CORE status on the console, **11/11 organs active**, and the question the specification asks for — «چه چیزی می‌خواهید خلق شود؟».
 - Added `zalos/zalcore.py` (ZAL-CORE): the operator interface and mission router. It reports only the organs whose tools are actually installed, each with its evidence, and prints ABSENT for the rest. A path typo was caught by exactly this during the build.
