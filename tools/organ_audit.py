@@ -51,4 +51,9 @@ for o,d,n,s,st in rows:
     print(f"{o.ljust(w)} | {d.ljust(26)} | {str(n).rjust(6)} | {st.ljust(8)} | {', '.join(s) if s else '-'}")
 cov=sum(1 for r in rows if r[4]=="COVERED"); weak=sum(1 for r in rows if r[4]=="WEAK"); gap=sum(1 for r in rows if r[4]=="GAP")
 print(f"\n{len(skills)} skills audited. COVERED {cov}/{len(rows)} · WEAK {weak} · GAP {gap}")
-if weak or gap: print("Needs work:", ", ".join(r[0] for r in rows if r[4]!="COVERED"))
+if weak or gap:
+    print("Needs work:", ", ".join(r[0] for r in rows if r[4] != "COVERED"))
+# The runner judges by exit status. Printing "GAP 30" and exiting 0 meant a
+# repository with no tools at all was recorded as a passing suite.
+import sys
+sys.exit(1 if gap else 0)

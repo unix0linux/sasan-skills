@@ -78,9 +78,26 @@ def compare(base, cand):
     elif mean_d <= 0: verdict, why = "REJECT", "no measured improvement"
     elif p > 0.05: verdict, why = "INCONCLUSIVE", f"improvement not significant (sign test p={p:.3f}); add cases"
     else: verdict, why = "ADOPT", f"mean +{mean_d:.3f} over {len(deltas)} cases, p={p:.3f}"
+    # The two headline means were run_mean(base) and run_mean(cand) — each over
+    # ALL of its own file's cases, while every per-case delta and the sign test
+    # used the shared set only. With 18 baseline cases and 15 candidate cases,
+    # that printed "baseline 2.430 -> candidate 2.504" — an improvement of
+    # +0.074 that does not exist, while all 15 shared deltas were +0.00. The
+    # same collapse is exploitable: a candidate that simply OMITS the cases it
+    # does badly on could reach ADOPT. skills/aeon-benchmark/SKILL.md already
+    # states the contract this did not enforce: compare on the same cases.
+    dropped_from_baseline = sorted(set(bi) - set(ci))
+    added_in_candidate = sorted(set(ci) - set(bi))
+    b_shared = sum(case_mean(bi[i]) for i in shared) / len(shared)
+    c_shared = sum(case_mean(ci[i]) for i in shared) / len(shared)
     return {"verdict": verdict, "reason": why, "mean_delta": round(mean_d, 4),
+            "shared_cases": len(shared),
+            "dropped_from_baseline": dropped_from_baseline,
+            "added_in_candidate": added_in_candidate,
             "better": better, "worse": worse, "p": round(p, 4), "cases": rows,
-            "baseline_mean": run_mean(base), "candidate_mean": run_mean(cand)}
+            "baseline_mean": round(b_shared, 4), "candidate_mean": round(c_shared, 4),
+            "baseline_mean_all_cases": run_mean(base),
+            "candidate_mean_all_cases": run_mean(cand)}
 
 def _load(p):
     run = json.load(open(p, encoding="utf-8"))
@@ -100,6 +117,12 @@ if __name__ == "__main__":
         for i, b, c, d in res["cases"]:
             f = lambda x: "  -  " if x is None else f"{x:.2f}"
             print(f"{i.ljust(28)} | {f(b)} | {f(c)} | {'  -  ' if d is None else f'{d:+.2f}'}")
+        if res.get("dropped_from_baseline") or res.get("added_in_candidate"):
+            print(f"\n!! case sets differ — comparing on {res['shared_cases']} shared cases only")
+            if res.get("dropped_from_baseline"):
+                print(f"   in baseline, absent from candidate: {', '.join(res['dropped_from_baseline'])}")
+            if res.get("added_in_candidate"):
+                print(f"   in candidate, absent from baseline: {', '.join(res['added_in_candidate'])}")
         print(f"\nbaseline {res['baseline_mean']:.3f} -> candidate {res['candidate_mean']:.3f}"
               f"  (better {res['better']}, worse {res['worse']}, p={res['p']})")
         print(f"VERDICT: {res['verdict']} — {res['reason']}")

@@ -30,4 +30,10 @@ w=max(len(r[0]) for r in R)
 print(f"{'CHECK'.ljust(w)} | {'COMPUTED':>14} | {'ACCEPTED':>14} | {'REL.ERR':>8} | RESULT")
 print("-"*(w+58))
 for r in R: print(f"{r[0].ljust(w)} | {r[1]:>14} | {r[2]:>14} | {r[3]:>8} | {r[4]}")
-print(f"\n{sum(1 for r in R if r[4]=='PASS')}/{len(R)} passed")
+failed = [r[0] for r in R if r[4] != "PASS"]
+print(f"\n{len(R)-len(failed)}/{len(R)} passed")
+# The runner judges a suite by its exit status. Without this, a FAILING
+# environment proof exited 0 and was recorded as PASS: the one suite whose
+# job is to detect a broken astropy or scipy could not report one.
+if failed:
+    import sys; print("FAILED: " + ", ".join(failed), file=sys.stderr); sys.exit(1)

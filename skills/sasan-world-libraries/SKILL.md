@@ -21,8 +21,8 @@ Reply in the user's language. Goal: find the right item, say where it is held, w
 |---|---|
 | Any book, editions, ISBN | Open Library, WorldCat (holdings in 10,000+ libraries), Google Books |
 | Public-domain full text | Project Gutenberg, Internet Archive, HathiTrust (full view), Wikisource, Gallica |
-| US books, maps, photos, manuscripts, newspapers | Library of Congress (loc.gov), Chronicling America, DPLA |
-| European heritage, art, manuscripts | Europeana, Gallica (BnF), British Library, Deutsche Digitale Bibliothek |
+| US books, maps, photos, manuscripts, newspapers | Chronicling America, DPLA, Internet Archive. Library of Congress is **intermittent** — see the endpoint table below before relying on it |
+| European heritage, art, manuscripts | Europeana, British Library, Deutsche Digitale Bibliothek. Gallica (BnF) returned **403 on every run** — Europeana indexes much BnF material |
 | Old web pages, audio, video, software | Internet Archive (Wayback Machine, collections) |
 | Scholarly papers and citations | OpenAlex, Crossref, Semantic Scholar, CORE, DOAJ, arXiv, PubMed |
 | Persian books and manuscripts | National Library of Iran (nlai.ir, OPAC), Majlis Library digital library, Ganjoor for classical Persian poetry, Internet Archive and Gallica/British Library Persian manuscript collections |

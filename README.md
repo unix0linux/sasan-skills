@@ -130,6 +130,31 @@ Zip any folder inside `skills/` and upload it under Settings → Capabilities �
 
 **Manual:** copy `skills/<name>/` into `~/.claude/skills/`.
 
+### آنچه نصب، نصب نمی‌کند / What install does not install
+
+**هر چهار روش بالا فقط `SKILL.md` را می‌آورند، نه `tools/` را.** و هر ۲۶ اسکیل به `tools/` ارجاع می‌دهند. اندازه‌گیری‌شده، نه حدس:
+
+```
+$ grep -l "tools/" skills/*/SKILL.md | wc -l
+26
+$ npx skills add unix0linux/sasan-skills && find . -name "*.py" | wc -l
+0
+```
+
+**All four methods above ship the `SKILL.md` files and none of the tools.** All 26 skills reference `tools/`, and `npx skills add` installs 26 `SKILL.md` files and zero Python files. This repository's one claim is that nothing in it is asserted without a check someone else can run — and until this notice, every documented way to install it stripped out every check.
+
+**برای اینکه آزمون‌ها را هم داشته باشید، مخزن را clone کنید / To get the checks as well, clone the repository:**
+
+```bash
+git clone https://github.com/unix0linux/sasan-skills
+cd sasan-skills
+./tools/run_all_tests.sh          # the suite
+python3 -I tools/libcheck.py      # library endpoints, called live
+python3 -I tools/liveiso/verify.py --mode min   # builds and boots an ISO in QEMU
+```
+
+The last two are **not** in `run_all_tests.sh`: one needs the network and the other needs QEMU and root, so neither belongs in a suite that must pass offline. They are the two results this project is proudest of, and they have to be run by hand. Said here rather than left to be discovered.
+
 ## ساختار / Structure
 ```
 sasan-skills/
