@@ -52,7 +52,9 @@ Propose a new version with a regression test and a rollback path — never a hid
 ## 6. Output
 Report the mission id, the real status, how many agents completed, errors, predictions recorded, and the result. Say what was simulated, what was measured, and what remains unverified.
 
-## ZAL OS 1.0-alpha — a bootable image, verified 9/9
+## The ZAL OS image, 1.0-alpha — bootable, verified 9/9
+
+The `1.0-alpha` here is the **image's** version, not this skill's; the skill's own version is in the frontmatter above and moves on its own schedule. Two numbers that look like they should agree and do not are a reason to distrust everything else on the page, so they are named apart.
 `PROFILE=zalos` builds an image that boots straight to the operator interface instead of a login prompt. Verified 2026-11-29 in QEMU:
 | Check | Result |
 |---|---|

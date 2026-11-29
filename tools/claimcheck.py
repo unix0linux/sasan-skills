@@ -287,20 +287,92 @@ def check_organs() -> dict:
             "ok": not bad, "detail": "matches" if not bad else "; ".join(bad)}
 
 
-# --- check 4: a skill may not claim a count without a tool that produces it ---
+# --- check 4: every N/M a skill publishes must come back out of the tool ---
+#
+# This check used to be close to vacuous. It read:
+#
+#     counts = re.findall(r"(\d+/\d+)[^.\n]{0,40}verified", body)
+#     if counts and not re.search(r"tools/[\w/]+\.(py|sh)", body):
+#         offenders.append(...)
+#
+# It failed only for a skill that claimed a count and named NO tool anywhere in
+# the file. Every count-claiming skill names a tool, so it passed by
+# construction, while its name — "no verified count without a tool that
+# produces it" — promised that the count had been traced to a producer. Four of
+# the findings that an outside audit later raised sat inside the space the name
+# implied was covered. The check now runs the tool and compares.
+#
+# Not every claim can be closed here, and the ones that cannot are reported as
+# such rather than silently passed: a tool that needs the network or root is
+# SKIPPED BY NAME, so the output says how much it did not check.
+NEEDS_NETWORK = ("libcheck.py", "srcsearch.py")
+NEEDS_ROOT = ("liveiso/verify.py",)
+SELFTEST_TIMEOUT = 120
+
+
+def _selftest_numbers(relpath: str):
+    """Run `<tool> --selftest` and return every N/M and every bare integer it
+    prints, or None if it could not be run. Never a remembered value."""
+    full = os.path.join(ROOT, "tools", relpath)
+    if not os.path.exists(full):
+        return None
+    try:
+        r = subprocess.run([sys.executable, "-I", full, "--selftest"],
+                           cwd=ROOT, capture_output=True, text=True,
+                           timeout=SELFTEST_TIMEOUT)
+    except Exception:
+        return None
+    out = (r.stdout or "") + (r.stderr or "")
+    pairs = {f"{x}/{y}" for x, y in re.findall(r"\b(\d+)\s*/\s*(\d+)\b", out)}
+    ints = {int(n) for n in re.findall(r"\b(\d+)\b", out)}
+    return pairs, ints, out
+
+
 def check_unsourced() -> dict:
-    offenders = []
+    offenders, skipped, closed = [], [], 0
     for d in sorted(os.listdir(os.path.join(ROOT, "skills"))):
         rel = f"skills/{d}/SKILL.md"
         if not os.path.exists(os.path.join(ROOT, rel)):
             continue
         body = read(rel)
-        counts = re.findall(r"\b(\d+\s*/\s*\d+)\b[^.\n]{0,40}verified", body)
-        if counts and not re.search(r"tools/[\w/]+\.(py|sh)", body):
-            offenders.append(f"{d} claims {counts[0]} and names no tool")
-    return {"name": "no verified count without a tool that produces it",
-            "ok": not offenders,
-            "detail": "clean" if not offenders else "; ".join(offenders)}
+        if EXEMPT in body:
+            continue
+        claims = re.findall(r"\b(\d+\s*/\s*\d+)\b[^.\n]{0,40}verified", body)
+        tools_named = re.findall(r"tools/([\w/]+\.(?:py|sh))", body)
+        if not claims:
+            continue
+        if not tools_named:
+            offenders.append(f"{d} claims {claims[0]} and names no tool")
+            continue
+        if any(t.endswith(n) for t in tools_named for n in NEEDS_NETWORK + NEEDS_ROOT):
+            skipped.append(f"{d} (needs network or root)")
+            continue
+        # a claim is closed if ANY tool the skill names prints that exact pair
+        for claim in claims:
+            want = claim.replace(" ", "")
+            got_any, ran_any = False, False
+            for t in dict.fromkeys(tools_named):
+                res = _selftest_numbers(t)
+                if res is None:
+                    continue
+                ran_any = True
+                if want in res[0]:
+                    got_any = True
+                    break
+            if not ran_any:
+                skipped.append(f"{d} ({claim}: no tool it names would run)")
+            elif got_any:
+                closed += 1
+            else:
+                offenders.append(f"{d} publishes {claim}, which none of "
+                                 f"{', '.join(sorted(set(tools_named)))} printed")
+    detail = f"{closed} claim(s) traced to a tool that printed them"
+    if skipped:
+        detail += f"; not closed here: {'; '.join(skipped)}"
+    if offenders:
+        detail = "; ".join(offenders) + " | " + detail
+    return {"name": "every published N/M re-derived by running the tool",
+            "ok": not offenders, "detail": detail}
 
 
 CHECKS = {"endpoints": check_endpoints, "counts": check_counts,

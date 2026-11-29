@@ -52,7 +52,7 @@ No key needed unless noted. Fetch these URLs with your web-fetch tool; if the en
 ## 4. Output
 For each item: title (original + transliteration), author, year, edition/translator, holding library, identifier (ISBN, OCLC, call number, archive identifier), access status (full view / public domain / borrowable / snippet only / catalogue only), and a direct link. Group by "read online now" vs "catalogue only". End with where else to look and how to request it (interlibrary loan, the national library's reading room, purchase).
 
-## Verified endpoints (checked 2026-11-28 by a real call)
+## Verified endpoints (re-derived on every run of `tools/libcheck.py`; the figures below are from 2026-11-29)
 `tools/libcheck.py` calls every endpoint below and asserts the response contains the expected field. Re-run it before relying on this list; an endpoint documented without a successful call is a claim, not a fact.
 
 **Stable — passed on every run of 2026-11-29 (11/15):** OpenAlex, Crossref, arXiv, Open Library, Internet Archive, HathiTrust Bib API, Wikidata SPARQL, Europeana, DOAJ, PubMed E-utilities, ClinicalTrials.gov v2.
