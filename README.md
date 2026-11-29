@@ -8,7 +8,7 @@
 
 **۲۶ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی. چیزی که این مجموعه را جدا می‌کند پوشش نیست، آزمون‌پذیری است: هیچ ادعایی نمی‌مانَد مگر از آزمونی بگذرد که دیگری هم بتواند اجرایش کند.**
 
-26 expert agent skills for Claude and other AI agents. What separates this collection is not coverage but checkability: no claim survives in it unless a check someone else can run backs it. 31 test suites, one `./tools/run_all_tests.sh` away.
+26 expert agent skills for Claude and other AI agents. What separates this collection is not coverage but checkability: no claim survives in it unless a check someone else can run backs it. 32 test suites, one `./tools/run_all_tests.sh` away.
 
 هسته‌ی واحد: `miras` · نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -71,7 +71,7 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | `tools/liveiso/` | That a live ISO actually boots — four tiers, up to a Knoppix-style Debian root with LUKS persistence verified across a reboot |
 | `tools/zalmsg.py` · `tools/orchestra.py` | Legacy message dialect and task-graph governance — 22 tests |
 | `tools/bench.py` | Whether a change actually improved anything — 12 tests |
-| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 31 suites, one command |
+| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 32 suites, one command |
 | `tools/zalos/zalcore.py` | ZAL-CORE: boots to the operator interface, reports only organs that exist — 11/11 verified |
 | `tools/kaveh.py` | Structural analysis of a binary — format, ELF layout, real dependencies, entropy, 12 tests against readelf and ldd |
 | `tools/inventory.py` | Which components are implemented and which are only designed — the honest ratio |
@@ -139,7 +139,7 @@ sasan-skills/
 ├── skills/
 │   └── <skill-name>/SKILL.md
 ├── tools/                      # every runnable tool and its tests
-│   ├── run_all_tests.sh        # ZAL-TEST-SUITE: one command, 31 suites
+│   ├── run_all_tests.sh        # ZAL-TEST-SUITE: one command, 32 suites
 │   ├── zalos/                  # ZAL-CORE, mission runtime, ANUSHE ledger
 │   ├── javidan/ · bench/ · autogenesis/ · kaveh_t/ · watch/ · liveiso/
 │   └── <tool>.py

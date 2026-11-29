@@ -19,6 +19,8 @@ def missing():
 
 def eltorito(iso):
     out = subprocess.run(["xorriso", "-indev", iso, "-report_el_torito", "plain"],
+                         timeout=300,
+                         timeout=300,
                          capture_output=True, text=True).stdout
     plat = set(re.findall(r"El Torito boot img :\s+\d+\s+(\w+)", out))
     return plat, out
@@ -49,7 +51,7 @@ def main():
                   "zalos": "build_debian_live.sh"}.get(a.mode, "build_min.sh")
         if a.mode in ("debian", "zalos") and os.geteuid() != 0:
             print("SKIP: tier 3 needs root (debootstrap, mknod)"); return 77
-        subprocess.run([os.path.join(here, script), iso], check=True)
+        subprocess.run([os.path.join(here, script), iso], check=True, timeout=3600)
     checks = []
     checks.append(("ISO exists and is non-trivial", os.path.getsize(iso) > 1_000_000))
     plat, raw = eltorito(iso)
