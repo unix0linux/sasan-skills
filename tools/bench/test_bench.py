@@ -42,4 +42,43 @@ class T(unittest.TestCase):
     def test_no_shared_cases(self):
         b = mk("1", SIX(2)); c = mk("2", SIX(3)); c["cases"][0]["id"] = "other"
         self.assertEqual(compare(b, c)["verdict"], "INVALID")
+
+class JudgeThresholds(unittest.TestCase):
+    """The judge's own thresholds.
+
+    A mutation test on 2026-11-29 changed `p > 0.05` to `p > 0.95` in bench.py
+    — the line separating ADOPT from INCONCLUSIVE for every change this project
+    has ever made — and all 31 suites passed. The threshold that decides what
+    ships had no guard. These pin it, in the source and in the arithmetic.
+    """
+
+    def setUp(self):
+        import re
+        self.re = re
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "bench.py"), encoding="utf-8") as fh:
+            self.src = fh.read()
+
+    def test_significance_threshold_is_five_percent(self):
+        self.assertIn("p > 0.05", self.src,
+                      "the ADOPT/INCONCLUSIVE threshold is not 0.05")
+
+    def test_no_threshold_would_accept_noise(self):
+        bad = self.re.search(r"p\s*>\s*0\.[5-9]", self.src)
+        self.assertIsNone(bad, f"a threshold above 0.5 accepts noise: {bad}")
+
+    def test_the_rejecting_verdicts_still_exist(self):
+        for guard in ('regressions: verdict, why = "REJECT"',
+                      'mean_d <= 0: verdict, why = "REJECT"',
+                      'criticals: verdict, why = "REJECT"'):
+            self.assertIn(guard, self.src, f"a REJECT path was removed: {guard}")
+
+    def test_adopt_is_reachable_only_after_the_p_test(self):
+        self.assertLess(self.src.index("INCONCLUSIVE"), self.src.index('"ADOPT"'))
+
+    def test_the_arithmetic_the_verdict_rests_on(self):
+        self.assertLessEqual(sign_test_p(6, 0), 0.05)
+        self.assertGreater(sign_test_p(5, 0), 0.05)
+
+
 if __name__ == "__main__": unittest.main()
