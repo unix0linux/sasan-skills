@@ -65,3 +65,21 @@
   kind: researched
   ref: gap-topics
   note: subjects still uncovered across public skills - the reason this project exists
+
+# Added 2026-11-29 by the weekly run: found by search, measured before adding.
+# Both overlap subjects this collection already covers, and both are larger than
+# most of the list, so being blind to them was the list's biggest hole.
+- id: reverse-skill
+  kind: github_repo
+  ref: zhaoxuya520/reverse-skill
+  note: 45.4k - RE/pentest skill router; the largest direct rival to kaveh
+
+- id: ai-research-skills
+  kind: github_repo
+  ref: Orchestra-Research/AI-Research-SKILLs
+  note: 14.9k - research/engineering skill library; overlaps deep-web-research
+
+- id: cybersecurity-skill
+  kind: github_repo
+  ref: Masriyan/Claude-Code-CyberSecurity-Skill
+  note: 616 - 22 security skills incl RE and threat hunting
