@@ -9,3 +9,5 @@ __pycache__/
 tools/usage/usage.db
 tools/usage/usage.db-wal
 tools/usage/usage.db-shm
+tools/outsider/exchanges.db-wal
+tools/outsider/exchanges.db-shm

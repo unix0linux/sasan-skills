@@ -27,6 +27,7 @@ run "market watch ledger+diff"     $PY -I tools/watch/test_watch.py
 run "source search"                $PY -I tools/srcsearch.py --selftest
 run "claim vs tool output"         $PY -I tools/claimcheck.py --selftest
 run "self-usage forecast"          $PY -I tools/usagepredict.py selftest
+run "outside-model bridge"         $PY -I tools/outsider.py selftest
 run "JAVIDAN backup + recovery"    $PY -I tools/javidan/test_javidan2.py
 run "ZAL OS runtime + ledger"      $PY -I tools/zalos/test_zalos.py
 run "Persian text linter"          $PY -I tools/persian_lint.py --selftest

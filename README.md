@@ -71,7 +71,7 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | `tools/liveiso/` | That a live ISO actually boots — four tiers, up to a Knoppix-style Debian root with LUKS persistence verified across a reboot |
 | `tools/zalmsg.py` · `tools/orchestra.py` | Legacy message dialect and task-graph governance — 22 tests |
 | `tools/bench.py` | Whether a change actually improved anything — 12 tests |
-| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 28 suites, one command |
+| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 29 suites, one command |
 | `tools/zalos/zalcore.py` | ZAL-CORE: boots to the operator interface, reports only organs that exist — 11/11 verified |
 | `tools/kaveh.py` | Structural analysis of a binary — format, ELF layout, real dependencies, entropy, 12 tests against readelf and ldd |
 | `tools/inventory.py` | Which components are implemented and which are only designed — the honest ratio |

@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""outsider.py — bring a model from another vendor in as an adversarial reviewer.
+
+The sharpest criticism this project has received is that its rigour is
+self-graded: `bench.py` scores changes written by the same author, against cases
+chosen by the same author, with a verdict read by the same author. A skeptic
+cannot check it, and the collection's whole premise is that claims must survive
+a check someone else can run. "Someone else" has so far meant another session of
+the same model.
+
+This tool makes it mean a different model. It sends a claim from this repository
+to an outside vendor and asks that model to falsify it — not to review it
+kindly, to break it. The exchange is logged in full so the challenge, the
+answer and the model that gave it can be read back later by anyone.
+
+    export OPENAI_API_KEY=...            # never passed as an argument
+    python3 -I tools/outsider.py models
+    python3 -I tools/outsider.py challenge \\
+        --claim "The live ISO boots to a login prompt" \\
+        --evidence tools/liveiso/LIVE-BUILD-DEFECTS.md
+    python3 -I tools/outsider.py ask --prompt "..." --dry-run
+    python3 -I tools/outsider.py log
+
+**On the key.** It is read from the environment and nowhere else. It is never
+accepted as a command-line argument (arguments land in shell history and in
+process listings), never written to the log, and never printed — not in an
+error message, not in --dry-run output. If you are about to paste a key into a
+chat window or a file in this repository, don't.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import json
+import os
+import re
+import sqlite3
+import sys
+import urllib.error
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB = os.path.join(ROOT, "tools", "outsider", "exchanges.db")
+
+# One table per vendor. Each needs an OpenAI-compatible chat endpoint, which
+# most of them now expose, so a base URL and an env var name is the whole
+# adapter. Adding a vendor is a row here, not a new client.
+VENDORS = {
+    "openai":   {"env": "OPENAI_API_KEY",   "base": "https://api.openai.com/v1",
+                 "default_model": "gpt-5.1"},
+    "deepseek": {"env": "DEEPSEEK_API_KEY", "base": "https://api.deepseek.com/v1",
+                 "default_model": "deepseek-chat"},
+    "xai":      {"env": "XAI_API_KEY",      "base": "https://api.x.ai/v1",
+                 "default_model": "grok-4"},
+    "mistral":  {"env": "MISTRAL_API_KEY",  "base": "https://api.mistral.ai/v1",
+                 "default_model": "mistral-large-latest"},
+}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS exchanges(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL, vendor TEXT NOT NULL, model TEXT NOT NULL,
+    kind TEXT NOT NULL, claim TEXT, prompt TEXT NOT NULL,
+    answer TEXT, error TEXT, tokens INTEGER);
+"""
+
+CHALLENGE_SYSTEM = (
+    "You are reviewing a claim made by a software project that says it never "
+    "asserts anything without a check someone else can run. Your job is to "
+    "falsify the claim, not to praise it or to balance criticism with merit.\n"
+    "Answer in four labelled parts, and keep each one short:\n"
+    "1. WHAT THE CLAIM WOULD REQUIRE to be true — the conditions, stated plainly.\n"
+    "2. WHAT THE EVIDENCE ACTUALLY SHOWS — quote the evidence given, and say "
+    "where it falls short of part 1.\n"
+    "3. THE STRONGEST ATTACK — the single most likely way this claim is wrong "
+    "or overstated, with the reasoning.\n"
+    "4. WHAT WOULD SETTLE IT — one concrete test whose result would decide the "
+    "question either way.\n"
+    "If you cannot find a real weakness, say exactly that in part 3 rather than "
+    "inventing one. A manufactured objection is worse than none."
+)
+
+
+def now() -> str:
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def db() -> sqlite3.Connection:
+    os.makedirs(os.path.dirname(DB), exist_ok=True)
+    c = sqlite3.connect(DB)
+    c.executescript(SCHEMA)
+    return c
+
+
+def key_for(vendor: str) -> str | None:
+    """The key comes from the environment. There is no other path on purpose."""
+    return os.environ.get(VENDORS[vendor]["env"]) or None
+
+
+# A vendor's own error text can carry a partially masked key - OpenAI's 401
+# echoes `sk-not-a************0000`, which still discloses the first eight and
+# last four characters. Removing only the exact key is not enough, so anything
+# key-shaped is removed too.
+KEYLIKE = re.compile(
+    r"\b(?:sk|xai|ds|mist)[-_][A-Za-z0-9*_\-]{6,}", re.I)
+
+
+def redact(text: str) -> str:
+    """No key, and no partially masked key, reaches the log or the terminal."""
+    out = text
+    for v in VENDORS.values():
+        k = os.environ.get(v["env"])
+        if k and len(k) > 8:
+            out = out.replace(k, "<redacted>")
+    return KEYLIKE.sub("<redacted>", out)
+
+
+def call(vendor: str, model: str, system: str, user: str,
+         timeout: int = 180) -> dict:
+    spec = VENDORS[vendor]
+    k = key_for(vendor)
+    if not k:
+        return {"error": f"no key: set {spec['env']} in the environment "
+                         f"(not as an argument, not in a file in this repo)"}
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "system", "content": system},
+                     {"role": "user", "content": user}],
+    }).encode()
+    req = urllib.request.Request(
+        f"{spec['base']}/chat/completions", data=body,
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {k}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            payload = json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode()[:300]
+        except Exception:
+            pass
+        return {"error": redact(f"HTTP {e.code}: {detail or e.reason}")}
+    except Exception as e:  # network, timeout, bad JSON
+        return {"error": redact(f"{type(e).__name__}: {e}")}
+    try:
+        text = payload["choices"][0]["message"]["content"]
+    except (KeyError, IndexError):
+        return {"error": "the vendor returned no message content"}
+    return {"answer": text,
+            "tokens": (payload.get("usage") or {}).get("total_tokens")}
+
+
+def record(vendor, model, kind, claim, prompt, res) -> int:
+    c = db()
+    rid = c.execute(
+        "INSERT INTO exchanges(at,vendor,model,kind,claim,prompt,answer,error,tokens)"
+        " VALUES(?,?,?,?,?,?,?,?,?)",
+        (now(), vendor, model, kind, claim, redact(prompt),
+         res.get("answer"), res.get("error"), res.get("tokens"))).lastrowid
+    c.commit()
+    c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    return rid
+
+
+def cmd_models(a) -> int:
+    print(f"{'vendor':<10}{'env var':<20}{'key present':<13}default model")
+    for name, spec in VENDORS.items():
+        print(f"{name:<10}{spec['env']:<20}"
+              f"{('yes' if key_for(name) else 'no'):<13}{spec['default_model']}")
+    print("\nSet the key in the environment only. Never as an argument, never in a file here.")
+    return 0
+
+
+def cmd_ask(a) -> int:
+    model = a.model or VENDORS[a.vendor]["default_model"]
+    system = "Answer precisely. If you do not know, say so rather than guessing."
+    if a.dry_run:
+        print(f"vendor={a.vendor} model={model} key={'set' if key_for(a.vendor) else 'MISSING'}")
+        print(f"system: {system}\nuser: {a.prompt[:600]}")
+        return 0
+    res = call(a.vendor, model, system, a.prompt)
+    rid = record(a.vendor, model, "ask", None, a.prompt, res)
+    if "error" in res:
+        print(f"[{rid}] {res['error']}", file=sys.stderr)
+        return 1
+    print(res["answer"])
+    print(f"\n-- logged as exchange {rid} ({a.vendor}/{model}, "
+          f"{res.get('tokens') or '?'} tokens)")
+    return 0
+
+
+def cmd_challenge(a) -> int:
+    model = a.model or VENDORS[a.vendor]["default_model"]
+    evidence = ""
+    if a.evidence:
+        path = a.evidence if os.path.isabs(a.evidence) else os.path.join(ROOT, a.evidence)
+        if not os.path.exists(path):
+            print(f"no such evidence file: {a.evidence}", file=sys.stderr)
+            return 2
+        with open(path, encoding="utf-8") as fh:
+            evidence = fh.read()[:a.max_evidence]
+    user = (f"CLAIM:\n{a.claim}\n\n"
+            + (f"EVIDENCE THE PROJECT OFFERS (from {a.evidence}, "
+               f"truncated to {a.max_evidence} characters):\n{evidence}\n"
+               if evidence else "The project offers no evidence file for this claim.\n"))
+    if a.dry_run:
+        print(f"vendor={a.vendor} model={model} key={'set' if key_for(a.vendor) else 'MISSING'}")
+        print(f"evidence: {len(evidence)} chars\n--- user message ---\n{user[:900]}")
+        return 0
+    res = call(a.vendor, model, CHALLENGE_SYSTEM, user)
+    rid = record(a.vendor, model, "challenge", a.claim, user, res)
+    if "error" in res:
+        print(f"[{rid}] {res['error']}", file=sys.stderr)
+        return 1
+    print(f"=== {a.vendor}/{model} on: {a.claim}\n")
+    print(res["answer"])
+    print(f"\n-- logged as exchange {rid} ({res.get('tokens') or '?'} tokens)")
+    return 0
+
+
+def cmd_log(a) -> int:
+    c = db()
+    rows = c.execute("SELECT id,at,vendor,model,kind,claim,error,tokens FROM "
+                     "exchanges ORDER BY id DESC LIMIT ?", (a.limit,)).fetchall()
+    if not rows:
+        print("no exchanges recorded yet")
+        return 0
+    for rid, at, vendor, model, kind, claim, err, tok in rows:
+        head = f"{rid:>4}  {at}  {vendor}/{model}  {kind}"
+        print(head + (f"  [{tok} tokens]" if tok else ""))
+        if claim:
+            print(f"      claim: {claim[:100]}")
+        if err:
+            print(f"      ERROR: {err[:120]}")
+    return 0
+
+
+def cmd_show(a) -> int:
+    row = db().execute("SELECT vendor,model,kind,claim,answer,error FROM exchanges "
+                       "WHERE id=?", (a.id,)).fetchone()
+    if not row:
+        print(f"no exchange {a.id}", file=sys.stderr)
+        return 2
+    vendor, model, kind, claim, answer, err = row
+    print(f"{vendor}/{model} · {kind}" + (f"\nclaim: {claim}" if claim else ""))
+    print()
+    print(answer or f"ERROR: {err}")
+    return 0
+
+
+def selftest() -> int:
+    fails = []
+
+    def check(name, cond):
+        print(("  PASS  " if cond else "  FAIL  ") + name)
+        if not cond:
+            fails.append(name)
+
+    # Redaction is the safety-critical part, so it is what gets attacked.
+    os.environ["OPENAI_API_KEY"] = "sk-test-SECRETVALUE-123456"
+    check("a key in a message is redacted",
+          "SECRETVALUE" not in redact("Bearer sk-test-SECRETVALUE-123456 failed"))
+    check("redaction leaves other text intact",
+          redact("plain text") == "plain text")
+    os.environ["OPENAI_API_KEY"] = "short"
+    check("a implausibly short value is not used to redact everything",
+          redact("a short story") == "a short story")
+    # the vendor's own 401 leaks a partially masked key; that must go too
+    leaked = 'Incorrect API key provided: sk-not-a************0000. See docs.'
+    check("a vendor's partially masked key is also removed",
+          "sk-not-a" not in redact(leaked) and "0000." not in redact(leaked))
+    check("removing a masked key leaves the rest of the message readable",
+          "Incorrect API key provided" in redact(leaked) and "See docs." in redact(leaked))
+    del os.environ["OPENAI_API_KEY"]
+    check("no key means no key", key_for("openai") is None)
+    r = call("openai", "x", "s", "u")
+    check("a missing key is an error, not a crash", "error" in r and "no key" in r["error"])
+    check("the error names the env var, not a flag", "OPENAI_API_KEY" in r["error"])
+
+    check("every vendor has an endpoint and an env var",
+          all(v.get("base") and v.get("env") and v.get("default_model")
+              for v in VENDORS.values()))
+    check("the challenge prompt forbids inventing an objection",
+          "rather than inventing one" in CHALLENGE_SYSTEM)
+
+    import tempfile
+    global DB
+    keep = DB
+    with tempfile.TemporaryDirectory() as td:
+        DB = os.path.join(td, "e.db")
+        rid = record("openai", "m", "ask", None, "p", {"error": "boom"})
+        check("an error is recorded, not swallowed", rid == 1)
+        got = db().execute("SELECT error,answer FROM exchanges WHERE id=1").fetchone()
+        check("a failed exchange is stored with no answer",
+              got[0] == "boom" and got[1] is None)
+    DB = keep
+
+    print()
+    if fails:
+        print(f"{len(fails)} failed")
+        return 1
+    print("all outsider self-tests passed")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--vendor", choices=sorted(VENDORS), default="openai")
+    ap.add_argument("--model")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("models", help="which vendors are configured and keyed").set_defaults(fn=cmd_models)
+
+    p = sub.add_parser("ask", help="one question, logged")
+    p.add_argument("--prompt", required=True)
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=cmd_ask)
+
+    p = sub.add_parser("challenge", help="ask an outside model to falsify a claim")
+    p.add_argument("--claim", required=True)
+    p.add_argument("--evidence", help="a file in this repo to send as the evidence")
+    p.add_argument("--max-evidence", type=int, default=12000)
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=cmd_challenge)
+
+    p = sub.add_parser("log"); p.add_argument("--limit", type=int, default=20)
+    p.set_defaults(fn=cmd_log)
+    p = sub.add_parser("show"); p.add_argument("id", type=int); p.set_defaults(fn=cmd_show)
+    sub.add_parser("selftest").set_defaults(fn=lambda a: selftest())
+
+    a = ap.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
