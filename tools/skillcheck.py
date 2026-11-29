@@ -9,6 +9,10 @@ did not exist, and documents claimed verification with no evidence.
 import argparse, glob, json, os, re, sys
 try: import yaml
 except ImportError: yaml = None
+# Without PyYAML this tool used to report "[fatal] frontmatter is not a mapping"
+# for every one of the 26 skills: a wrong verdict, not a missing measurement,
+# and the first thing a newcomer saw. run_all_tests.sh already understands a
+# SKIP token, so say that instead of judging what was never read.
 MAXDESC = 1024
 def check(path):
     issues, name = [], os.path.basename(os.path.dirname(path))
@@ -99,6 +103,12 @@ if __name__ == "__main__":
     a = ap.parse_args()
     if a.new: print(scaffold(a.new)); sys.exit(0)
     if a.selftest or not a.path: sys.exit(0 if selftest() else 1)
+    if yaml is None:
+        print("SKIP: PyYAML is not installed, so frontmatter cannot be parsed. "
+              "Install it with `python3 -m pip install pyyaml`. Reporting a "
+              "fatal issue for every skill here would be a verdict on text "
+              "that was never read.")
+        sys.exit(0)
     files = glob.glob(os.path.join(a.path, "*", "SKILL.md")) or [a.path]
     bad = 0
     for f in sorted(files):

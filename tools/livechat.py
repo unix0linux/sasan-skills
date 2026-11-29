@@ -179,7 +179,7 @@ def cmd_start(a) -> int:
             print("a new chat needs --topic", file=sys.stderr)
             return 2
         with open(path, "w", encoding="utf-8") as fh:
-            fh.write(f"# {a.topic}\n\nStarted {now()}. Two models, "
+            fh.write(f"# {redact(a.topic)}\n\nStarted {now()}. Two models, "
                      f"alternating, until stopped. Nothing here is rewritten.\n")
         if a.opening:
             append(path, "claude", SIDES["claude"]["model"], a.opening)
@@ -213,8 +213,17 @@ def cmd_start(a) -> int:
                 last = (s, idx)
     nxt = order[(order.index(last[0]) + 1) % 2] if last else "claude"
 
-    turns = fails = 0
-    while turns < a.max_turns:
+    # `turns` counts transcript turns; `billed` counts requests the vendor
+    # served and therefore charged for. They used to be the same variable, and
+    # the error path did `fails += 1; continue` WITHOUT incrementing it, so a
+    # request answered with HTTP 200 and an empty text block was free as far
+    # as the budget was concerned. Measured against a counting transport: 8
+    # paid calls under `--max-turns 4`, exit 0 — exactly 2x, because a reject
+    # followed by a success resets `fails`. The money guard was enforced in
+    # the wrong unit. `--max-turns` now bounds the paid calls, which is what
+    # the docstring promises and what the user's bill is denominated in.
+    turns = fails = billed = 0
+    while billed < a.max_turns:
         if stopping["now"] or os.path.exists(STOP):
             print(f"\nstopped by {'signal' if stopping['now'] else 'the stop file'} "
                   f"after {turns} turn(s)")
@@ -224,7 +233,7 @@ def cmd_start(a) -> int:
             print(f"[dry run] turn {turns + 1}: {nxt}/{model}, "
                   f"transcript {len(body)} chars, "
                   f"key {'set' if key_for(nxt) else 'MISSING'}")
-            turns += 1
+            turns += 1; billed += 1
             nxt = order[(order.index(nxt) + 1) % 2]
             # honour the pause here too: without it a dry run races through the
             # whole budget in under a second and the stop path is untestable,
@@ -232,8 +241,10 @@ def cmd_start(a) -> int:
             time.sleep(a.pause)
             continue
 
-        print(f"-- turn {turns + 1}/{a.max_turns}: {nxt} thinking...", flush=True)
+        print(f"-- call {billed + 1}/{a.max_turns} (turn {turns + 1}): "
+              f"{nxt} thinking...", flush=True)
         res = call(nxt, model, body)
+        billed += 1 if "no key" not in str(res.get("error", "")) else 0
         if "error" in res:
             fails += 1
             print(f"   ! {res['error'][:160]}", file=sys.stderr)
@@ -247,7 +258,10 @@ def cmd_start(a) -> int:
         append(path, nxt, model, res["answer"])
         body = open(path, encoding="utf-8").read()
         turns += 1
-        head = res["answer"].strip().split("\n")[0][:110]
+        # redact() on the way to the terminal too. The disk write at append()
+        # had it and this line did not, so one run showed the same string
+        # redacted in the transcript and verbatim on screen.
+        head = redact(res["answer"]).strip().split("\n")[0][:110]
         print(f"   {head}  [{res.get('tokens') or '?'} tokens]")
 
         if CONVERGED in res["answer"]:
@@ -330,15 +344,83 @@ def selftest() -> int:
     # unbounded loop.
     import inspect
     src = inspect.getsource(cmd_start)
-    check("the loop is bounded by max_turns, not by a constant",
-          "while turns < a.max_turns:" in src)
     check("the bound is a variable, not a literal",
-          not re.search(r"while turns < \d", src))
+          not re.search(r"while \w+ < \d", src))
     check("the pause applies in dry runs too, so the stop path is reachable",
           src.count("time.sleep(a.pause)") >= 2)
     for exit_path in ('stopping["now"]', "os.path.exists(STOP)",
                       "fails >= 2", "CONVERGED in res"):
         check(f"the loop can still exit by: {exit_path}", exit_path in src)
+
+    # The budget is the money guard. The three checks above are about shape,
+    # and shape is not the property: an earlier version asserted the exact
+    # string "while turns < a.max_turns:" was present, and that assertion
+    # passed on code that served TWICE the budget in paid calls, because the
+    # error path continued the loop without counting the request the vendor had
+    # already answered and charged for. Spelling was right; behaviour was not.
+    #
+    # So the bound is now measured. A counting transport stands in for the
+    # vendor and returns only HTTP 200 — every request is served and billed —
+    # alternating a usable answer with an empty one. Nothing here runs an
+    # unbounded loop: max_turns is 4, and if the bound is broken the transport
+    # itself stops at a hard ceiling and the check fails rather than hanging.
+    def _billed_calls(pattern, max_turns=4, ceiling=40):
+        import tempfile, io, contextlib, json as _json, urllib.request as _u
+        import time as _t
+        served = {"n": 0}; idx = {"k": 0}
+        real_open, real_sleep = _u.urlopen, _t.sleep
+
+        class _R:
+            def __init__(self, b): self._b = _json.dumps(b).encode()
+            def read(self): return self._b
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def _fake(req, timeout=0):
+            served["n"] += 1
+            if served["n"] > ceiling:        # a bound on the harness itself,
+                raise RuntimeError("ceiling") # so a broken bound FAILS, not hangs
+            empty = pattern[idx["k"] % len(pattern)]; idx["k"] += 1
+            txt = "" if empty else "an ordinary turn."
+            if "anthropic" in req.full_url:
+                return _R({"content": [{"type": "text", "text": txt}],
+                           "usage": {"input_tokens": 1, "output_tokens": 9}})
+            return _R({"choices": [{"message": {"content": txt}}],
+                       "usage": {"total_tokens": 9}})
+
+        global ROOT, STOP
+        keep_root, keep_stop = ROOT, STOP
+        d = tempfile.mkdtemp()
+        env_set = []
+        for side in SIDES.values():
+            if not os.environ.get(side["env"]):
+                os.environ[side["env"]] = "sk-selftest-not-a-real-key"
+                env_set.append(side["env"])
+        try:
+            ROOT, STOP = d, os.path.join(d, "STOP")
+            _u.urlopen, _t.sleep = _fake, lambda *a, **k: None
+
+            class _A: pass
+            arg = _A(); arg.topic = "selftest"; arg.opening = None
+            arg.name = "selftest"; arg.max_turns = max_turns
+            arg.pause = 0; arg.dry_run = False; arg.first = "claude"
+            with contextlib.redirect_stdout(io.StringIO()), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                try: cmd_start(arg)
+                except Exception: pass
+            return served["n"]
+        finally:
+            _u.urlopen, _t.sleep = real_open, real_sleep
+            ROOT, STOP = keep_root, keep_stop
+            for e in env_set: os.environ.pop(e, None)
+
+    paid_mixed = _billed_calls([1, 0])
+    paid_clean = _billed_calls([0])
+    check(f"a budget of 4 bills at most 4 calls when answers are usable "
+          f"(billed {paid_clean})", paid_clean <= 4)
+    check(f"a budget of 4 still bills at most 4 when the vendor serves empty "
+          f"200s (billed {paid_mixed}, was 8 before this was measured)",
+          paid_mixed <= 4)
 
     print()
     if fails:

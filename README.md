@@ -8,7 +8,7 @@
 
 **۲۶ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی. چیزی که این مجموعه را جدا می‌کند پوشش نیست، آزمون‌پذیری است: هیچ ادعایی نمی‌مانَد مگر از آزمونی بگذرد که دیگری هم بتواند اجرایش کند.**
 
-26 expert agent skills for Claude and other AI agents. What separates this collection is not coverage but checkability: no claim survives in it unless a check someone else can run backs it. 32 test suites, one `./tools/run_all_tests.sh` away.
+26 expert agent skills for Claude and other AI agents. What separates this collection is not coverage but checkability: no claim survives in it unless a check someone else can run backs it. 34 test suites, one `./tools/run_all_tests.sh` away — and the number of them that PASS is a property of your machine, not of this repository: see the note below.
 
 هسته‌ی واحد: `miras` · نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -71,7 +71,7 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | `tools/liveiso/` | That a live ISO actually boots — four tiers, up to a Knoppix-style Debian root with LUKS persistence verified across a reboot |
 | `tools/zalmsg.py` · `tools/orchestra.py` | Legacy message dialect and task-graph governance — 22 tests |
 | `tools/bench.py` | Whether a change actually improved anything — 12 tests |
-| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 32 suites, one command |
+| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 34 suites, one command |
 | `tools/zalos/zalcore.py` | ZAL-CORE: boots to the operator interface, reports only organs that exist — 11/11 verified |
 | `tools/kaveh.py` | Structural analysis of a binary — format, ELF layout, real dependencies, entropy, 12 tests against readelf and ldd |
 | `tools/inventory.py` | Which components are implemented and which are only designed — the honest ratio |
@@ -112,6 +112,32 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 
 Every skill answers in the user's own language, draws only on lawful sources, and keeps the same limits: no live trading, no malware, no jamming or interception, no dark web. The limits are enforced in code and tested, not merely stated — see `SECURITY-MANIFEST.md`.
 
+## چند مجموعه پاس می‌شود؟ به ماشینِ شما بستگی دارد / How many suites pass is a property of your machine
+
+یک درخت، یک کامیت، **چهار عدد متفاوت** — اندازه‌گیری‌شده توسط سه ناظر مستقل:
+
+| محیط / Environment | نتیجه / Result |
+|---|---|
+| Python 3.13, astropy نصب, شبکه وصل | `34 passed, 0 failed` |
+| Python 3.13, astropy نصب, `unshare -n` (بی‌شبکه) | `33 passed, 1 failed` |
+| Python 3.13, بدون astropy | `30 passed, 1 failed` |
+| venv خالی (بدون astropy, cryptography, PyYAML) | `30 passed, 4 failed` |
+
+**پس هر ادعای «N مجموعه پاس شد» بدون نامِ محیط بی‌معنی است — شاملِ ادعاهای همین فایل.** عددی که بالا نوشته شده شمارِ مجموعه‌هاست، نه شمارِ آن‌هایی که روی ماشین شما پاس می‌شوند. این تنها چیزی است که یک مجموعه‌ی آزمون روی ماشینِ نویسنده هرگز نمی‌تواند بسنجد.
+
+One tree, one commit, **four different numbers**, measured by three independent reviewers. The figure published above is the number of suites, not the number that pass where you are. Any claim of the form "N suites pass" is meaningless without naming the environment — including the claims in this file. What a suite running on the author's machine cannot check is the machine the reader is on.
+
+**چیزی که لازم دارید و هیچ‌جا نوشته نبود / What you need, which nothing documented:**
+
+```bash
+python3 -m pip install astropy numpy sympy scipy cryptography pyyaml
+```
+
+بدون `PyYAML`، ابزار `skillcheck.py` برای **هر ۲۶ اسکیل** «ایراد مرگ‌بار» گزارش می‌کند — که یک حکمِ غلط است، نه یک SKIP. این بدترین برخورد اول ممکن است و اصلاح شد.
+Without PyYAML, `skillcheck.py` reported a fatal issue for all 26 skills — a wrong verdict rather than a SKIP. That was the worst possible first impression, and it is fixed.
+
+Python 3.10 or newer. `tools/liveiso/verify.py` additionally needs `qemu-system-x86_64`, `grub-mkrescue` and `xorriso`.
+
 ## نصب / Install
 
 **Claude Code (plugin marketplace):**
@@ -132,7 +158,7 @@ Zip any folder inside `skills/` and upload it under Settings → Capabilities �
 
 ### آنچه نصب، نصب نمی‌کند / What install does not install
 
-**هر چهار روش بالا فقط `SKILL.md` را می‌آورند، نه `tools/` را.** و هر ۲۶ اسکیل به `tools/` ارجاع می‌دهند. اندازه‌گیری‌شده، نه حدس:
+**سه روش از چهار روش بالا فقط `SKILL.md` را می‌آورند، نه `tools/` را.** و هر ۲۶ اسکیل به `tools/` ارجاع می‌دهند. اندازه‌گیری‌شده، نه حدس:
 
 ```
 $ grep -l "tools/" skills/*/SKILL.md | wc -l
@@ -141,7 +167,16 @@ $ npx skills add unix0linux/sasan-skills && find . -name "*.py" | wc -l
 0
 ```
 
-**All four methods above ship the `SKILL.md` files and none of the tools.** All 26 skills reference `tools/`, and `npx skills add` installs 26 `SKILL.md` files and zero Python files. This repository's one claim is that nothing in it is asserted without a check someone else can run — and until this notice, every documented way to install it stripped out every check.
+**The skills CLI, the zip upload and the manual copy ship the `SKILL.md` files and none of the tools.** All 26 skills reference `tools/`, and `npx skills add` installs 26 `SKILL.md` files and zero Python files.
+
+**The plugin marketplace path is the exception, and an earlier version of this notice got it wrong.** `/plugin install` clones the whole repository, so it does ship every tool — they land under `~/.claude/plugins/cache/sasan-skills/sasan-skills/<version>/tools/`, which nothing documented either. A correction that over-corrects is still a wrong claim, and this one was caught by an audit rather than by us. Measured:
+
+```
+$ claude plugin install sasan-skills@sasan-skills && find ~/.claude/plugins/cache -name '*.py' | wc -l
+40
+```
+
+For the other three paths, the notice stands: this repository's one claim is that nothing in it is asserted without a check someone else can run, and three of its four documented installs stripped out every check. None of the 26 installed `SKILL.md` files says so, and this README does not travel with them.
 
 **برای اینکه آزمون‌ها را هم داشته باشید، مخزن را clone کنید / To get the checks as well, clone the repository:**
 
@@ -153,7 +188,17 @@ python3 -I tools/libcheck.py      # library endpoints, called live
 python3 -I tools/liveiso/verify.py --mode min   # builds and boots an ISO in QEMU
 ```
 
-The last two are **not** in `run_all_tests.sh`: one needs the network and the other needs QEMU and root, so neither belongs in a suite that must pass offline. They are the two results this project is proudest of, and they have to be run by hand. Said here rather than left to be discovered.
+The last two are **not** in `run_all_tests.sh`: one needs the network and the other needs QEMU, `grub-mkrescue` and `xorriso`. `--mode min`, the command above, does **not** need root — only `--mode debian` and `--mode zalos` do, and `verify.py` prints a SKIP for those when it is not root.
+
+**And the stated reason for the exclusion was false.** The suite does not pass offline: `run_all_tests.sh` already runs `srcsearch.py --selftest`, which calls six external APIs and asserts that at least three answer. With the network removed it goes red:
+
+```
+$ unshare -n ./tools/run_all_tests.sh
+source search                      FAIL
+31 passed, 1 failed
+```
+
+So network-dependence was never what separated `libcheck` from what the suite already contains. Worse, the exclusion had a cost: `tools/liveiso/verify.py` shipped with a `SyntaxError` — a duplicated `timeout=300,` added by the very commit that was adding timeout guards — and the suite reported `32 passed, 0 failed` on a tree holding a Python file that would not compile. `tools/compilecheck.py` now parses every `.py` in the repository, including the four that no suite invokes, because a file that needs root to run still has to parse, and parsing needs nothing. They are the two results this project is proudest of, and they have to be run by hand. Said here rather than left to be discovered.
 
 ## ساختار / Structure
 ```
@@ -164,7 +209,7 @@ sasan-skills/
 ├── skills/
 │   └── <skill-name>/SKILL.md
 ├── tools/                      # every runnable tool and its tests
-│   ├── run_all_tests.sh        # ZAL-TEST-SUITE: one command, 32 suites
+│   ├── run_all_tests.sh        # ZAL-TEST-SUITE: one command, 34 suites
 │   ├── zalos/                  # ZAL-CORE, mission runtime, ANUSHE ledger
 │   ├── javidan/ · bench/ · autogenesis/ · kaveh_t/ · watch/ · liveiso/
 │   └── <tool>.py

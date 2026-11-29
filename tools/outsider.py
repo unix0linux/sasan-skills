@@ -101,18 +101,64 @@ def key_for(vendor: str) -> str | None:
 # echoes `sk-not-a************0000`, which still discloses the first eight and
 # last four characters. Removing only the exact key is not enough, so anything
 # key-shaped is removed too.
+#
+# An audit defeated the first version of this five ways, each reproduced:
+#   * a masked value with NO vendor prefix ("FAKEMISTRAL0000...") matched
+#     nothing, and a mask cannot be exact-matched against the real key either;
+#   * "." and "•" as mask characters fell outside the character class, so the
+#     match died after three characters and the prefix AND suffix survived -
+#     exactly the disclosure the paragraph above says it defends against;
+#   * a key of eight characters or fewer was never exact-matched, because of a
+#     `len(k) > 8` test meant to avoid redacting short words;
+#   * a newline inside the token split it, and only the first half went.
+# The patterns below are built from the masks and separators actually seen
+# rather than from one vendor's format, and the exact-key pass now also
+# tolerates whitespace inside the token.
+_MASK = r"[A-Za-z0-9*_.\u2022\u00b7\u25cf\u2219x\-]"
 KEYLIKE = re.compile(
-    r"\b(?:sk|xai|ds|mist)[-_][A-Za-z0-9*_\-]{6,}", re.I)
+    # with a known vendor prefix: short tails allowed, since "sk-FAK...1111"
+    # is itself a disclosure
+    r"\b(?:sk|xai|ds|mist|gsk|pplx|api)[-_]" + _MASK + r"{3,}"
+    # or any long opaque run that contains a mask character: a masked secret
+    r"|\b(?=[A-Za-z0-9]*[*.\u2022\u00b7\u25cf])" + _MASK + r"{12,}"
+    # or a bearer/api-key label followed by anything token-shaped
+    # the label is captured so the error stays readable: only the token goes
+    r"|((?:bearer|api[-_ ]?key|x-api-key|authorization)\s*[:=]?\s*)"
+    r"(?=" + _MASK + r"*[0-9*.\u2022\u00b7\u25cf]|[A-Za-z0-9]{16,})" + _MASK + r"{6,}",
+    re.I)
 
 
 def redact(text: str) -> str:
-    """No key, and no partially masked key, reaches the log or the terminal."""
+    """No key, and no partially masked key, reaches the log or the terminal.
+
+    Short keys are redacted too. The earlier `len(k) > 8` guard was there to
+    stop a one-letter variable from blanking the whole file; the length floor
+    is now 4, which is short enough for any real credential and long enough
+    not to match a word by accident.
+    """
     out = text
     for v in VENDORS.values():
         k = os.environ.get(v["env"])
-        if k and len(k) > 8:
-            out = out.replace(k, "<redacted>")
-    return KEYLIKE.sub("<redacted>", out)
+        if not k or len(k) < 4:
+            continue
+        # Length alone is the wrong discriminator, and the first attempt at
+        # this proved it twice. A floor of 9 let an 8-character key through;
+        # a floor of 4 then blanked the word "short" out of ordinary prose,
+        # which an existing self-test caught. CONTEXT is the discriminator:
+        #   8 characters or more  -> a value that long is not a word; remove
+        #                            it wherever it appears.
+        #   4 to 7 characters     -> remove it only where it is presented AS a
+        #                            credential, after bearer/key/token and
+        #                            friends. Short enough to be a real word,
+        #                            and a real word in prose is not a leak.
+        pat = r"[\s]*".join(re.escape(c) for c in k)   # tolerate a wrapped line
+        if len(k) >= 8:
+            out = re.sub(pat, "<redacted>", out)
+        else:
+            out = re.sub(r"(?i)((?:bearer|api[-_ ]?key|x-api-key|authorization|"
+                         r"token|secret)\s*[:=]?\s*)" + pat,
+                         lambda m: m.group(1) + "<redacted>", out)
+    return KEYLIKE.sub(lambda m: (m.group(1) or "") + "<redacted>", out)
 
 
 def call(vendor: str, model: str, system: str, user: str,

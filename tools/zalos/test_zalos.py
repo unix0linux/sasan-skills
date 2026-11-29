@@ -120,4 +120,33 @@ class ResolveOnceUnderConcurrency(unittest.TestCase):
             Ledger(self.db).resolve("nope", True)
 
 
+    def test_an_agent_exception_is_recorded_not_reraised(self):
+        """The handler that records a failure must not be able to fail.
+
+        It emitted a RESULT with no evidence, which the ASHA validator
+        rejects, so every model failure surfaced as an uncaught ValueError
+        from inside the except block — and the real cause (a refused
+        connection to a local model) was never named.
+        """
+        import tempfile, os as _os
+        from zal import Memory
+        d = tempfile.mkdtemp()
+        mem = Memory(_os.path.join(d, "m.db"))
+        try:
+            raise ConnectionRefusedError("[Errno 111] Connection refused")
+        except Exception as e:
+            mem.emit("m1", "agent-0001", "ZAL", "RESULT", {"error": str(e)},
+                     evidence=[f"exception:{type(e).__name__}"])
+        rows = mem.db.execute("SELECT data FROM messages").fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertIn("Connection refused", rows[0][0])
+
+    def test_a_result_with_no_evidence_is_still_refused(self):
+        """The control: the validator must not have been loosened to fix it."""
+        import tempfile, os as _os
+        from zal import Memory
+        mem = Memory(_os.path.join(tempfile.mkdtemp(), "m.db"))
+        with self.assertRaises(ValueError):
+            mem.emit("m1", "a", "ZAL", "RESULT", {"error": "x"})
+
 if __name__ == "__main__": unittest.main()

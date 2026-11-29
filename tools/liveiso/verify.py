@@ -20,7 +20,6 @@ def missing():
 def eltorito(iso):
     out = subprocess.run(["xorriso", "-indev", iso, "-report_el_torito", "plain"],
                          timeout=300,
-                         timeout=300,
                          capture_output=True, text=True).stdout
     plat = set(re.findall(r"El Torito boot img :\s+\d+\s+(\w+)", out))
     return plat, out

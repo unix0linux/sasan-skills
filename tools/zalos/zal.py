@@ -104,7 +104,17 @@ def run(goal, mem, model, agents=3, workers=2, stop=None, confidence=None):
                         preds.append(pid)
                 except Exception as e:
                     errors.append(f"{name}: {e}")
-                    mem.emit(mission, name, "ZAL", "RESULT", {"error": str(e)})
+                    # The failure itself is the evidence. Without this argument
+                    # emit() raised "RESULT without evidence" from inside the
+                    # handler, so an Ollama connection refusal — or any model
+                    # failure at all — surfaced as an uncaught ValueError with
+                    # no mention of the real cause. The handler that records a
+                    # failure must not be able to fail.
+                    try:
+                        mem.emit(mission, name, "ZAL", "RESULT", {"error": str(e)},
+                                 evidence=[f"exception:{type(e).__name__}"])
+                    except Exception as inner:
+                        errors.append(f"{name}: could not record the failure: {inner}")
     if halted() or not results:
         status = "stopped" if halted() else "failed"
         final = "No final synthesis."
