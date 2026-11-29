@@ -210,6 +210,17 @@ def main() -> int:
     check("14. Persian with the number last is caught",
           29 in scan("\u0634\u0645\u0627\u0631 \u0645\u062c\u0645\u0648\u0639\u0647\u200c\u0647\u0627\u06cc \u0622\u0632\u0645\u0648\u0646 \u06f2\u06f9 \u0627\u0633\u062a"),
           "the after-form did not match")
+    # 16-18: Codex's second round. All three reproduced on dcc9496.
+    check("16. a subset word that is not the first word still disqualifies (Codex 4)",
+          scan("Run 2 locally selected test suites.") == [],
+          f"flagged: {scan('Run 2 locally selected test suites.')}")
+    check("17. a total written with = is caught (Codex 5)",
+          29 in scan("Test suites = 29."), f"got: {scan('Test suites = 29.')}")
+    check("18. a spaced compound number-word reads as 21, not 20 (Codex 6)",
+          scan("Twenty one runnable test suites.") == [21],
+          f"got: {scan('Twenty one runnable test suites.')} — reporting a wrong "
+          f"number confidently is worse than missing the claim")
+
     # the ordinary forms must survive the narrowing
     for txt, want in (("30 test suites", 30), ("Thirty runnable test suites", 30),
                       ("\u0628\u0627 \u06f3\u06f0 \u0645\u062c\u0645\u0648\u0639\u0647\u200c\u06cc \u0622\u0632\u0645\u0648\u0646", 30)):

@@ -186,18 +186,28 @@ SUBSET = (r"selected|failing|passing|remaining|extra|additional|new|other|"
 
 # A number, then at most four words, then a suite-word. English and Persian.
 # \u06f0-\u06f9 and \u0660-\u0669 are the Persian and Arabic-Indic digits.
-_EN_NUM = r"(?P<n>\d+|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + r")"
+# Alternatives longest-first, and each hyphenated form also allowed with a
+# space, so "Twenty one" is captured whole rather than "Twenty" alone.
+_WORDS = sorted({w for k in NUMBER_WORDS for w in (k, k.replace("-", " "))},
+                key=len, reverse=True)
+_EN_NUM = r"(?P<n>\d+|" + "|".join(_WORDS) + r")"
 # Form 1: the number comes first — "29 test suites", "Thirty-six runnable test
 # suites". A subset word between the two disqualifies it.
+# The subset check must cover EVERY word between the number and the suite-word,
+# not just the first: "2 locally selected test suites" slipped through because
+# only "locally" was tested. A negative lookahead per word position does that.
+_GAP = r"(?:(?!(?:" + SUBSET + r")\b)\w+[\s-]+){0,3}?"
 SUITE_EN = re.compile(
-    _EN_NUM + r"\s+(?!(?:" + SUBSET + r")\b)"
-    r"(?:\w+[\s-]+){0,2}?(?:runnable\s+)?(?:test\s+)?suites?\b", re.I)
+    _EN_NUM + r"\s+" + _GAP + r"(?:runnable\s+)?(?:test\s+)?suites?\b", re.I)
 # Form 2: the number comes last — "The total number of test suites is 29".
 # Codex found that this, the plainest way to state a total, matched nothing.
+# `=` and `:` are not word characters, so a \b in front of them never matches
+# after a space: "Test suites = 29" found nothing. The symbols and the words
+# are now separate alternatives, each with the boundary it actually needs.
 SUITE_EN_AFTER = re.compile(
     r"(?:runnable\s+)?(?:test\s+)?suites?\b[^.\n]{0,24}?"
-    r"\b(?:is|are|=|:|totals?|stands?\s+at|comes?\s+to)\s*"
-    + _EN_NUM.replace("?P<n>", "?P<n>"), re.I)
+    r"(?:[=:]|\b(?:is|are|totals?|stands?\s+at|comes?\s+to)\b)\s*"
+    + _EN_NUM, re.I)
 _FA_NUM = r"(?P<n>[\d\u06f0-\u06f9\u0660-\u0669]+)"
 SUITE_FA = re.compile(_FA_NUM + r"\s+(?:\S+\s+){0,2}?مجموعه(?:\u200c?\u06cc)?\s+آزمون")
 # Persian states a total the other way round too: "شمار مجموعه‌های آزمون ۲۹ است".
@@ -212,7 +222,9 @@ def _value(tok: str) -> int | None:
     t = tok.strip().translate(FA_DIGITS)
     if t.isdigit():
         return int(t)
-    return NUMBER_WORDS.get(tok.strip().lower())
+    # "Twenty one" is 21. Reading it as 20 was worse than missing it: a wrong
+    # number reported confidently is the one failure this tool must not have.
+    return NUMBER_WORDS.get(" ".join(tok.split()).lower().replace(" ", "-"))
 
 
 def suite_claims() -> list[tuple[str, int, str, int]]:
