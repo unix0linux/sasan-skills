@@ -1,0 +1,4 @@
+# watch.db IS committed on purpose: the weekly run clones fresh, so the
+# database is the only week-to-week memory. Only its journals are ignored.
+tools/watch/watch.db-wal
+tools/watch/watch.db-shm

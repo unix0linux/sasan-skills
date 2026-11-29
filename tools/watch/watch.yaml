@@ -1,0 +1,67 @@
+# The watch list for the weekly market sweep.
+#
+# These are the repositories MIRAS actually competes with for attention, with
+# their star counts as read on 2026-11-29 via `gh search repos`. They are here
+# because a search found them, not because they were assumed.
+#
+# kind: github_repo  -> fetched automatically by `watch.py fetch`
+# kind: researched   -> only an agent or a human can fill it in, with --url
+#
+# Adding a source costs nothing; removing one loses its history. Prefer adding.
+
+- id: composio-awesome
+  kind: github_repo
+  ref: ComposioHQ/awesome-claude-skills
+  note: largest awesome-list in this space (80.5k stars, 2026-11-29) - a PR target
+
+- id: alirezarezvani-skills
+  kind: github_repo
+  ref: alirezarezvani/claude-skills
+  note: 30.6k - large general skill collection
+
+- id: unslop
+  kind: github_repo
+  ref: heydamir/unslop
+  note: 23.2k - writing-quality skills
+
+- id: prompt-master
+  kind: github_repo
+  ref: nidhinjs/prompt-master
+  note: 16.4k
+
+- id: travisvn-awesome
+  kind: github_repo
+  ref: travisvn/awesome-claude-skills
+  note: 16.0k - second awesome-list, another PR target
+
+- id: jeffallan-skills
+  kind: github_repo
+  ref: Jeffallan/claude-skills
+  note: 12.6k
+
+- id: claude-red
+  kind: github_repo
+  ref: SnailSploit/Claude-Red
+  note: 11.7k - security-oriented; closest to antivirus-engine and kaveh
+
+- id: skillx
+  kind: github_repo
+  ref: nextlevelbuilder/skillx
+  note: 202 - a skills marketplace rather than a collection; watch its model
+
+- id: self
+  kind: github_repo
+  ref: unix0linux/sasan-skills
+  note: this project, measured on the same scale as everyone else
+
+# Things no API will tell you. The weekly run fills these in with --url, or
+# leaves them alone and says so.
+- id: market-signals
+  kind: researched
+  ref: market-signals
+  note: new entrants, licence changes, pricing, plugin-marketplace policy changes
+
+- id: gap-topics
+  kind: researched
+  ref: gap-topics
+  note: subjects still uncovered across public skills - the reason this project exists

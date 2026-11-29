@@ -23,6 +23,7 @@ run "ASHA protocol"                $PY -I tools/asha.py --selftest
 run "benchmark harness"            $PY -I tools/bench/test_bench.py
 run "agent governance"             $PY -I tools/autogenesis/test_autogenesis.py
 run "KAVEH binary analysis"        $PY -I tools/kaveh_t/test_kaveh.py
+run "market watch ledger+diff"     $PY -I tools/watch/test_watch.py
 run "JAVIDAN backup + recovery"    $PY -I tools/javidan/test_javidan2.py
 run "ZAL OS runtime + ledger"      $PY -I tools/zalos/test_zalos.py
 run "Persian text linter"          $PY -I tools/persian_lint.py --selftest
