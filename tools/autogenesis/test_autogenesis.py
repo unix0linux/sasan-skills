@@ -74,4 +74,38 @@ class Mission(unittest.TestCase):
         m["tasks"] += [{"id":"a","authority":"draft","budget":1,"acceptance":"ok"},
                        {"id":"b","authority":"draft","budget":1,"acceptance":"ok","depends_on":["a"]}]
         e,p = vmis(m); self.assertEqual(e, []); self.assertEqual(p["waves"][-1], ["b"])
+    # A parent cycle used to validate clean AND empty the root set the budget
+    # cap is summed over, so two tasks of 10 passed under a cap of 1. These
+    # three tests pin both halves: the cycle is named, and an empty root set
+    # with tasks present is reported rather than silently measuring nothing.
+    def _cyc(self, max_cost=1):
+        m = mis()
+        m["caps"]["max_cost"] = max_cost
+        m["tasks"] = [
+            {"id":"a","acceptance":"t","authority":"budgeted","budget":10,"parent":"b"},
+            {"id":"b","acceptance":"t","authority":"budgeted","budget":10,"parent":"a"}]
+        return m
+
+    def test_parent_cycle_is_an_error(self):
+        e, _ = vmis(self._cyc())
+        self.assertTrue(any("cycle" in x for x in e), e)
+
+    def test_parent_cycle_does_not_slip_past_max_cost(self):
+        """The budget was 20 against a cap of 1 and produced no error at all."""
+        e, info = vmis(self._cyc())
+        self.assertNotEqual(e, [])
+        self.assertEqual(info.get("root_budget"), 0)
+
+    def test_empty_root_set_is_reported_not_passed(self):
+        e, _ = vmis(self._cyc())
+        self.assertTrue(any("no root task" in x for x in e), e)
+
+    def test_a_real_root_over_the_cap_is_still_caught(self):
+        """The control: the cap must keep working on missions that have a root."""
+        m = mis(); m["caps"]["max_cost"] = 1
+        m["tasks"] = [{"id":"r","acceptance":"t","authority":"budgeted","budget":7}]
+        e, info = vmis(m)
+        self.assertEqual(info.get("root_budget"), 7)
+        self.assertTrue(any("max_cost" in x for x in e), e)
+
 if __name__ == "__main__": unittest.main()

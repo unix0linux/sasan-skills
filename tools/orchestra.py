@@ -86,7 +86,29 @@ def validate(m):
                 e.append(f"{tid}: depth {depth(tid)} exceeds caps.max_depth {caps['max_depth']}")
     if caps.get("max_agents") is not None and len(by_id) > caps["max_agents"]:
         e.append(f"{len(by_id)} tasks exceed caps.max_agents {caps['max_agents']}")
-    total = sum(t.get("budget", 0) for t in by_id.values() if isinstance(t.get("budget"), (int, float)) and not t.get("parent"))
+    # A task cycle in the `parent` chain is itself invalid: nothing can be its
+    # own ancestor. It also used to be invisible. The budget cap below sums the
+    # ROOT tasks, and in a parent cycle every task has a parent, so the sum ran
+    # over the empty set, reported root_budget 0, and never compared anything
+    # to max_cost. Two tasks of 10 each validated clean under a cap of 1.
+    for tid in by_id:
+        seen, cur = {tid}, by_id[tid].get("parent")
+        while cur in by_id:
+            if cur in seen:
+                e.append(f"{tid}: parent chain is a cycle through {cur}")
+                break
+            seen.add(cur)
+            cur = by_id[cur].get("parent")
+
+    roots = [t for t in by_id.values() if not t.get("parent")]
+    total = sum(t["budget"] for t in roots
+                if isinstance(t.get("budget"), (int, float)))
+    # The cap is only meaningful if there was something to apply it to. An
+    # empty root set with tasks present means the sum above measured nothing,
+    # and silently passing is how the cycle got through in the first place.
+    if by_id and not roots:
+        e.append(f"{len(by_id)} task(s) and no root task: "
+                 f"caps.max_cost could not be applied to anything")
     if caps.get("max_cost") is not None and total > caps["max_cost"]:
         e.append(f"root budget {total} exceeds caps.max_cost {caps['max_cost']}")
     for tid, t in by_id.items():
