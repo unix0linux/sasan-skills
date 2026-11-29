@@ -184,6 +184,38 @@ def main() -> int:
         return "marked historical"
     case("10. a line marked claimcheck:historical is excused", exempt, False)
 
+    # 11-14: the counterexamples Codex found in review of PR #2. Two were false
+    # negatives that refuted case 8's claim outright, and one was the false
+    # positive predicted but not then demonstrated.
+    cc2 = load_against(REPO)
+
+    def scan(text: str):
+        out = []
+        for rx in (cc2.SUITE_EN, cc2.SUITE_EN_AFTER, cc2.SUITE_FA, cc2.SUITE_FA_AFTER):
+            for m in rx.finditer(text):
+                v = cc2._value(m.group("n"))
+                if v is not None:
+                    out.append(v)
+        return out
+
+    check("11. a subset instruction is NOT counted as a total (Codex 1)",
+          scan("Run 2 selected test suites while iterating.") == [],
+          f"flagged: {scan('Run 2 selected test suites while iterating.')}")
+    check("12. a total stated with the number last is caught (Codex 2)",
+          29 in scan("The total number of test suites is 29."),
+          f"got: {scan('The total number of test suites is 29.')}")
+    check("13. a number-word past the old hand-written list is caught (Codex 3)",
+          36 in scan("Thirty-six runnable test suites back the claims."),
+          f"got: {scan('Thirty-six runnable test suites back the claims.')}")
+    check("14. Persian with the number last is caught",
+          29 in scan("\u0634\u0645\u0627\u0631 \u0645\u062c\u0645\u0648\u0639\u0647\u200c\u0647\u0627\u06cc \u0622\u0632\u0645\u0648\u0646 \u06f2\u06f9 \u0627\u0633\u062a"),
+          "the after-form did not match")
+    # the ordinary forms must survive the narrowing
+    for txt, want in (("30 test suites", 30), ("Thirty runnable test suites", 30),
+                      ("\u0628\u0627 \u06f3\u06f0 \u0645\u062c\u0645\u0648\u0639\u0647\u200c\u06cc \u0622\u0632\u0645\u0648\u0646", 30)):
+        check(f"15. the ordinary form still matches: {txt[:28]!r}", want in scan(txt),
+              f"got: {scan(txt)}")
+
     print()
     if FAILS:
         print(f"{len(FAILS)} failed: " + ", ".join(FAILS))

@@ -129,6 +129,27 @@ def check_endpoints() -> dict:
 
 
 # --- check 2: every published suite count, found rather than enumerated -------
+#
+# SCOPE, stated because leaving it unstated is what produced the first defect.
+#
+# In scope: a claim about the TOTAL number of runnable test suites, in English
+# or Persian, with the number written as digits (ASCII, Persian-Indic or
+# Arabic-Indic) or as an English number-word, in either order:
+#     "30 test suites"            "Thirty runnable test suites"
+#     "test suites is 30"         "suites: 30"
+#     "با ۳۰ مجموعه‌ی آزمون"       "مجموعه‌های آزمون ۳۰ است"
+#
+# Out of scope, deliberately:
+#   - a subset ("run 2 selected test suites", "3 failing suites") — a number
+#     next to a suite-word is not always a claim about the total;
+#   - any other published number: organ counts, endpoint counts, skill counts.
+#     Those drift the same way and nothing here tests them.
+#   - a number and a suite-word more than ~24 characters apart, or in separate
+#     sentences. A claim written that loosely will be missed.
+#
+# A line opts out only in writing, with claimcheck:historical. Silence is not
+# an exemption, and finding zero claims is a failure rather than a clean bill.
+
 # The old version listed three phrasings and matched none of the three stale
 # sites: "25 test suites" in README.md:11, "25 suites" in README.md:142 and
 # "۲۴ مجموعه‌ی آزمون" in PROFILE.md:16, the last written in Persian-Indic
@@ -142,22 +163,46 @@ SUITE_GLOBS = ("skills/*/SKILL.md", "docs/*.md")
 
 FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
-NUMBER_WORDS = {
-    "twenty": 20, "twenty-one": 21, "twenty-two": 22, "twenty-three": 23,
-    "twenty-four": 24, "twenty-five": 25, "twenty-six": 26, "twenty-seven": 27,
-    "twenty-eight": 28, "twenty-nine": 29, "thirty": 30, "thirty-one": 31,
-    "thirty-two": 32, "thirty-three": 33, "thirty-four": 34, "thirty-five": 35,
-}
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}
+_ONES = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+         "six": 6, "seven": 7, "eight": 8, "nine": 9}
+# Generated rather than typed out: the hand-written list stopped at
+# thirty-five, so "Thirty-six runnable test suites" was not a claim as far as
+# the tool was concerned. A list that has to be extended by hand is a list that
+# will be wrong again.
+NUMBER_WORDS = {t: tv for t, tv in _TENS.items()}
+NUMBER_WORDS.update({f"{t}-{o}": tv + ov
+                     for t, tv in _TENS.items() for o, ov in _ONES.items()})
+NUMBER_WORDS.update({"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+                     "fourteen": 14, "fifteen": 15, "sixteen": 16,
+                     "seventeen": 17, "eighteen": 18, "nineteen": 19})
+
+# A number next to a suite-word is not always a claim about the total.
+# "Run 2 selected test suites while iterating" is an instruction about a
+# subset, and counting it as a total was a false positive. These words, between
+# the number and the suite-word, mark a subset rather than the whole.
+SUBSET = (r"selected|failing|passing|remaining|extra|additional|new|other|"
+          r"more|fewer|these|those|such|sample|example|of|from|out")
 
 # A number, then at most four words, then a suite-word. English and Persian.
 # \u06f0-\u06f9 and \u0660-\u0669 are the Persian and Arabic-Indic digits.
 _EN_NUM = r"(?P<n>\d+|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + r")"
+# Form 1: the number comes first — "29 test suites", "Thirty-six runnable test
+# suites". A subset word between the two disqualifies it.
 SUITE_EN = re.compile(
-    _EN_NUM + r"\s+(?:\w+[\s-]+){0,3}?(?:runnable\s+)?(?:test\s+)?suites?\b",
-    re.I)
-SUITE_FA = re.compile(
-    r"(?P<n>[\d\u06f0-\u06f9\u0660-\u0669]+)\s+"
-    r"(?:\S+\s+){0,3}?مجموعه(?:\u200c?\u06cc)?\s+آزمون")
+    _EN_NUM + r"\s+(?!(?:" + SUBSET + r")\b)"
+    r"(?:\w+[\s-]+){0,2}?(?:runnable\s+)?(?:test\s+)?suites?\b", re.I)
+# Form 2: the number comes last — "The total number of test suites is 29".
+# Codex found that this, the plainest way to state a total, matched nothing.
+SUITE_EN_AFTER = re.compile(
+    r"(?:runnable\s+)?(?:test\s+)?suites?\b[^.\n]{0,24}?"
+    r"\b(?:is|are|=|:|totals?|stands?\s+at|comes?\s+to)\s*"
+    + _EN_NUM.replace("?P<n>", "?P<n>"), re.I)
+_FA_NUM = r"(?P<n>[\d\u06f0-\u06f9\u0660-\u0669]+)"
+SUITE_FA = re.compile(_FA_NUM + r"\s+(?:\S+\s+){0,2}?مجموعه(?:\u200c?\u06cc)?\s+آزمون")
+# Persian states a total the other way round too: "شمار مجموعه‌های آزمون ۲۹ است".
+SUITE_FA_AFTER = re.compile(
+    r"مجموعه(?:\u200c?(?:ی|های))?\s+آزمون[^.\n]{0,20}?" + _FA_NUM)
 
 # A line may opt out, but only in writing. Silence is never an exemption.
 EXEMPT = "claimcheck:historical"
@@ -185,11 +230,17 @@ def suite_claims() -> list[tuple[str, int, str, int]]:
             for i, line in enumerate(fh, 1):
                 if EXEMPT in line:
                     continue
-                for rx in (SUITE_EN, SUITE_FA):
+                for rx in (SUITE_EN, SUITE_EN_AFTER, SUITE_FA, SUITE_FA_AFTER):
                     for m in rx.finditer(line):
                         v = _value(m.group("n"))
-                        if v is not None:
-                            found.append((rel, i, m.group(0).strip(), v))
+                        if v is None:
+                            continue
+                        row = (rel, i, m.group(0).strip(), v)
+                        # two forms can match the same words; keep one per
+                        # (file, line, value) so a line is not reported twice
+                        if not any(r[0] == rel and r[1] == i and r[3] == v
+                                   for r in found):
+                            found.append(row)
     return found
 
 
