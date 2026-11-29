@@ -6,9 +6,9 @@
 <p align="center"><img src="assets/zal-logo.png" alt="ZĀL ∅ — Creator of Creators" width="320"></p>
 
 
-**۲۶ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی، در حوزه‌هایی که بین ۵۷٬۰۰۰ اسکیل گیت‌هاب تقریباً خالی مانده‌اند.**
+**۲۶ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی. چیزی که این مجموعه را جدا می‌کند پوشش نیست، آزمون‌پذیری است: هیچ ادعایی نمی‌مانَد مگر از آزمونی بگذرد که دیگری هم بتواند اجرایش کند.**
 
-26 expert agent skills for Claude and other AI agents, built for the gaps left open by the ~57,000 public skills on GitHub (a scan of every skill repository above 1,000 stars, November 2026).
+26 expert agent skills for Claude and other AI agents. What separates this collection is not coverage but checkability: no claim survives in it unless a check someone else can run backs it. 25 test suites, one `./tools/run_all_tests.sh` away.
 
 هسته‌ی واحد: `miras` · نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -16,18 +16,36 @@
 
 ## چرا این مجموعه؟ / Why
 
-در بررسی همه‌ی مخزن‌های اسکیل بالای هزار ستاره (۷۸٬۸۲۹ فایل SKILL.md در ۱٬۱۴۸ مخزن) این موضوع‌ها تقریباً هیچ اسکیل خوبی نداشتند:
+**تصحیح (۲۹ نوامبر ۲۰۲۶).** تا امروز همین‌جا دو عدد نوشته بود — «۵۷٬۰۰۰ اسکیل» و «۷۸٬۸۲۹ فایل در ۱٬۱۴۸ مخزن» — که هر دو یک جست‌وجو را توصیف می‌کردند و با هم نمی‌خواندند، و هیچ‌کدام در این مخزن منبعی نداشت. جدولی هم بود که می‌گفت برای ساخت لایو ISO «۰ اسکیل» وجود دارد. هر سه برداشته شدند. در مجموعه‌ای که تمام ادعایش آزمون‌پذیری است، ادعای بی‌آزمون بدترین نوع ایراد است.
 
-A scan of every skill repository above 1,000 stars — 78,829 `SKILL.md` files across 1,148 repositories — found these subjects almost entirely uncovered:
+**Correction (2026-11-29).** Until today this section asserted two figures — "~57,000 public skills" and "78,829 `SKILL.md` files across 1,148 repositories" — describing the same scan, disagreeing with each other, and sourced nowhere in this repository. A table under them claimed "0 skills found" for Linux live ISO building. All three are withdrawn. In a collection whose entire premise is that nothing is claimed without a check, an unsourced claim is the worst defect available.
 
-| Topic | Skills found on GitHub | Sasan skill |
+What replaced them is a script. `tools/gapscan.py` runs the comparison itself, prints the query behind every number, and refuses to call GitHub's estimate a census:
+
+```sh
+python3 -I tools/gapscan.py --markdown
+```
+
+Public `SKILL.md` files mentioning each subject — GitHub code search, 2026-11-29:
+
+| Subject | Query | Files GitHub reports |
 |---|---|---|
-| Linux live ISO building | 0 | `linux-live-iso-builder` |
-| Superforecasting | 5 | `superforecasting` |
-| Persian / Farsi | 6 (1 self-contained) | `persian-language-pro` |
-| Zero-knowledge proofs | 13 (4 self-contained) | `zk-proof-engineering` |
-| Antivirus engines | 31 (3 self-contained) | `antivirus-engine` |
-| OSINT / deep web | 39 (2 self-contained) | `deep-web-research` |
+| `linux-live-iso-builder` | `filename:SKILL.md "live-build"` | 120 |
+| `superforecasting` | `filename:SKILL.md "superforecasting"` | 199 |
+| `artificial-life-lab` | `filename:SKILL.md "artificial life"` | 60 |
+| `radio-satellite-comms` | `filename:SKILL.md "GNU Radio"` | 240 |
+| `space-systems-engineering` | `filename:SKILL.md "delta-v"` | 662 |
+| `zk-proof-engineering` | `filename:SKILL.md "zero-knowledge"` | 2,672 |
+| `persian-language-pro` | `filename:SKILL.md "Persian"` | 4,696 |
+| `antivirus-engine` | `filename:SKILL.md "antivirus"` | 6,984 |
+| `deep-web-research` | `filename:SKILL.md "OSINT"` | 13,600 |
+| `kaveh` | `filename:SKILL.md "reverse engineering"` | 15,072 |
+
+**این جدول ادعای خالی‌بودن را رد می‌کند، نه تأیید.** هیچ‌کدام از این موضوع‌ها خالی نیست. آنچه می‌توان گفت این است که عددها اندازه‌ی رقابت را نشان می‌دهند، نه کیفیتش — و کیفیت را این جدول نمی‌سنجد.
+
+**This table refutes the emptiness claim rather than supporting it.** None of these subjects is uncovered; the thinnest, artificial life, still has 60 files. And the counts measure volume, not quality — nothing here establishes that any of those files is good, or self-contained, or tested. GitHub's `total_count` is an estimate over an index that excludes forks, varies between identical calls, and is capped; for the same reason the earlier figures could not be reproduced, these should not be treated as a census either.
+
+So the reason to use this collection is not that nobody else wrote these skills. It is the thing in the next section: every claim here is attached to something you can run.
 
 ## یکپارچه‌سازی / Unification
 

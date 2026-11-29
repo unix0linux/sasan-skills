@@ -1,0 +1,57 @@
+{
+  "ran_on": "2026-11-29",
+  "source": "GitHub code search total_count",
+  "caveat": "an estimate over an index that excludes forks, varies between identical calls, and is capped; not a census",
+  "rows": [
+    {
+      "skill": "linux-live-iso-builder",
+      "query": "filename:SKILL.md \"live-build\"",
+      "count": 120
+    },
+    {
+      "skill": "superforecasting",
+      "query": "filename:SKILL.md \"superforecasting\"",
+      "count": 199
+    },
+    {
+      "skill": "persian-language-pro",
+      "query": "filename:SKILL.md \"Persian\"",
+      "count": 4696
+    },
+    {
+      "skill": "zk-proof-engineering",
+      "query": "filename:SKILL.md \"zero-knowledge\"",
+      "count": 2672
+    },
+    {
+      "skill": "antivirus-engine",
+      "query": "filename:SKILL.md \"antivirus\"",
+      "count": 6984
+    },
+    {
+      "skill": "deep-web-research",
+      "query": "filename:SKILL.md \"OSINT\"",
+      "count": 13600
+    },
+    {
+      "skill": "kaveh",
+      "query": "filename:SKILL.md \"reverse engineering\"",
+      "count": 15072
+    },
+    {
+      "skill": "space-systems-engineering",
+      "query": "filename:SKILL.md \"delta-v\"",
+      "count": 662
+    },
+    {
+      "skill": "radio-satellite-comms",
+      "query": "filename:SKILL.md \"GNU Radio\"",
+      "count": 240
+    },
+    {
+      "skill": "artificial-life-lab",
+      "query": "filename:SKILL.md \"artificial life\"",
+      "count": 60
+    }
+  ]
+}
