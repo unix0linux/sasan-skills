@@ -40,12 +40,30 @@ class Ledger:
         return pid
 
     def resolve(self, pid, outcome, note=None):
-        row = self.db.execute("SELECT outcome FROM predictions WHERE id=?", (pid,)).fetchone()
-        if row is None: raise KeyError(f"no prediction {pid}")
-        if row[0] is not None: raise ValueError(f"{pid} is already resolved; a resolution is not rewritten")
+        """Resolve once. The condition lives in the UPDATE, not above it.
+
+        The previous version read the row, decided, and then wrote — three
+        steps that are not one. Two connections could both pass the check
+        before either committed, and the second write won: the stored outcome
+        became whichever process finished last, while the code's own error
+        message promised that a resolution is never rewritten. Reproduced on
+        2026-11-29 with two SQLite connections and the interleaving spelled
+        out, after a plain concurrent run had failed to hit the window — which
+        is why "it held when I tried it" is not evidence here.
+
+        `outcome IS NULL` in the WHERE clause makes the check and the write one
+        statement, which SQLite executes atomically. rowcount then says which
+        caller won, and the loser is refused rather than silently overwriting.
+        """
+        if self.db.execute("SELECT 1 FROM predictions WHERE id=?", (pid,)).fetchone() is None:
+            raise KeyError(f"no prediction {pid}")
         with self.db:
-            self.db.execute("UPDATE predictions SET outcome=?, resolved=?, note=? WHERE id=?",
-                            (1 if outcome else 0, date.today().isoformat(), note, pid))
+            cur = self.db.execute(
+                "UPDATE predictions SET outcome=?, resolved=?, note=? "
+                "WHERE id=? AND outcome IS NULL",
+                (1 if outcome else 0, date.today().isoformat(), note, pid))
+        if cur.rowcount == 0:
+            raise ValueError(f"{pid} is already resolved; a resolution is not rewritten")
 
     def resolved(self, mission=None):
         q = "SELECT id,mission,agent,claim,p,outcome FROM predictions WHERE outcome IS NOT NULL"

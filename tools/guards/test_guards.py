@@ -50,7 +50,12 @@ def rel(p: str) -> str:
 
 
 # --- guard 1: nothing may block forever --------------------------------------
-BLOCKING = ("subprocess.run", "urlopen", "request.urlopen", "subprocess.check_output")
+# Codex found that this tuple missed `build_opener(...).open(...)` — the real
+# path in zalos/zal.py — and that the mere presence of a `timeout` keyword
+# accepts `timeout=None`, which blocks forever. Both are fixed below: `.open`
+# is matched, and the value is inspected, not just the keyword's presence.
+BLOCKING = ("subprocess.run", "urlopen", "request.urlopen",
+            "subprocess.check_output", "subprocess.call", ".open")
 
 
 def test_every_blocking_call_has_a_timeout() -> None:
@@ -63,9 +68,18 @@ def test_every_blocking_call_has_a_timeout() -> None:
         for n in ast.walk(tree):
             if not isinstance(n, ast.Call):
                 continue
-            if ast.unparse(n.func).endswith(BLOCKING):
-                if "timeout" not in {k.arg for k in n.keywords}:
-                    bad.append(f"{rel(p)}:{n.lineno}")
+            name = ast.unparse(n.func)
+            if not name.endswith(BLOCKING):
+                continue
+            # `.open` also matches open() on a file object; require that the
+            # call sits on an opener or a request, which is what blocks.
+            if name.endswith(".open") and "opener" not in name and "request" not in name.lower():
+                continue
+            kw = {k.arg: k.value for k in n.keywords}
+            if "timeout" not in kw:
+                bad.append(f"{rel(p)}:{n.lineno} (no timeout)")
+            elif isinstance(kw["timeout"], ast.Constant) and kw["timeout"].value is None:
+                bad.append(f"{rel(p)}:{n.lineno} (timeout=None blocks forever)")
     check("every network or subprocess call has a timeout", not bad,
           "no timeout at: " + ", ".join(bad))
 
@@ -111,6 +125,18 @@ def test_key_handling_tools_redact() -> None:
         if not has_sub:
             bad.append(f"{name}: redact() performs no pattern substitution, "
                        f"so a partially masked key survives it")
+        # Codex: a correct redact() proves nothing if the text never reaches it.
+        # Every value written to a database or printed must pass through it.
+        for call in ast.walk(tree):
+            if not isinstance(call, ast.Call):
+                continue
+            fname = ast.unparse(call.func)
+            if not (fname.endswith("execute") and "INSERT" in ast.unparse(call).upper()):
+                continue
+            args = ast.unparse(call)
+            if "answer" in args and "redact" not in args:
+                bad.append(f"{name}:{call.lineno}: a vendor's answer is stored "
+                           f"without passing through redact()")
         if not re.search(r"return\s+\w+\.sub\(|return\s+\w*KEY\w*\.sub\(", body):
             if "return out" in body and not has_sub:
                 bad.append(f"{name}: redact() returns its input unchanged")

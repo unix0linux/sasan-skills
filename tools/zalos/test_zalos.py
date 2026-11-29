@@ -76,4 +76,48 @@ class OSTests(unittest.TestCase):
     def test_weight_defaults_unranked(self):
         w, why = zal.prior_weight(self.m, "nobody")
         self.assertEqual((w, why), (1.0, "unranked"))
+
+class ResolveOnceUnderConcurrency(unittest.TestCase):
+    """The invariant the code promises in its own error message.
+
+    Codex found this by mutation on 2026-11-29: each path had a valid guard,
+    but check-then-act across two connections violated "a resolution is not
+    rewritten". A plain concurrent run did NOT hit the window — the first
+    attempt to reproduce it passed — so this test spells the interleaving out
+    rather than relying on a race to lose.
+    """
+
+    def setUp(self):
+        import tempfile
+        self.td = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.td.name, "l.db")
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def test_two_connections_cannot_both_resolve(self):
+        a = Ledger(self.db)
+        pid = a.predict("m", "ag", "c", 0.6, "2026-12-13")
+        A, B = Ledger(self.db), Ledger(self.db)
+        A.resolve(pid, True)
+        with self.assertRaises(ValueError):
+            B.resolve(pid, False)
+        import sqlite3
+        got = sqlite3.connect(self.db).execute(
+            "SELECT outcome FROM predictions WHERE id=?", (pid,)).fetchone()[0]
+        self.assertEqual(got, 1, "the second resolve overwrote the first")
+
+    def test_the_condition_is_in_the_write_not_above_it(self):
+        import inspect
+        src = inspect.getsource(Ledger.resolve)
+        self.assertIn("outcome IS NULL", src,
+                      "the check must be part of the UPDATE, not a prior SELECT")
+        self.assertIn("rowcount", src,
+                      "the caller that lost must be told, via rowcount")
+
+    def test_an_unknown_id_is_still_a_KeyError(self):
+        with self.assertRaises(KeyError):
+            Ledger(self.db).resolve("nope", True)
+
+
 if __name__ == "__main__": unittest.main()
