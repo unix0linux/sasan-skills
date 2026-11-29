@@ -219,6 +219,90 @@ def cmd_challenge(a) -> int:
     return 0
 
 
+DEBATE_SYSTEM = (
+    "You are one of two models arguing a technical question to resolution. The "
+    "other is Claude, which wrote the project under discussion and is therefore "
+    "the party with something to defend.\n"
+    "Read the whole transcript. Reply ONLY with your next turn: no preamble, no "
+    "summary of what was already said.\n"
+    "Rules you are held to:\n"
+    "- Concede a point the moment it is established. An argument that never "
+    "concedes anything is not an argument.\n"
+    "- Attack the strongest version of the other side, never a weakened one.\n"
+    "- Name the evidence that would settle each disagreement, and say which "
+    "side it would favour before anyone runs it.\n"
+    "- If you are now in agreement, say so and state the conclusion you both "
+    "reached. Do not manufacture a remaining dispute to keep the exchange going."
+)
+
+
+def transcript_path(name: str) -> str:
+    return os.path.join(ROOT, "tools", "outsider", f"debate-{name}.md")
+
+
+def cmd_debate(a) -> int:
+    path = transcript_path(a.name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+
+    if a.action == "init":
+        if os.path.exists(path) and not a.force:
+            print(f"{path} exists; --force to restart it")
+            return 2
+        if not a.topic:
+            print("init needs --topic", file=sys.stderr)
+            return 2
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(f"# Debate: {a.topic}\n\nStarted {now()}. "
+                     f"Claude and an outside model argue this to resolution.\n"
+                     f"Each turn is appended; nothing is rewritten.\n")
+        print(f"created {os.path.relpath(path, ROOT)}")
+        print("add Claude's opening turn with:  debate --action say --text '...'")
+        return 0
+
+    if not os.path.exists(path):
+        print(f"no debate named {a.name}; run --action init first", file=sys.stderr)
+        return 2
+    body = open(path, encoding="utf-8").read()
+
+    if a.action == "say":
+        if not a.text:
+            print("say needs --text", file=sys.stderr)
+            return 2
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"\n\n## Claude · {now()}\n\n{a.text}\n")
+        print(f"appended Claude's turn to {os.path.relpath(path, ROOT)}")
+        return 0
+
+    if a.action == "show":
+        print(body)
+        return 0
+
+    # action == send: hand the whole transcript to the outside model
+    if "## Claude" not in body:
+        print("nothing to answer yet — add Claude's turn first", file=sys.stderr)
+        return 2
+    model = a.model or VENDORS[a.vendor]["default_model"]
+    if a.dry_run:
+        print(f"vendor={a.vendor} model={model} "
+              f"key={'set' if key_for(a.vendor) else 'MISSING'}")
+        print(f"transcript: {len(body)} chars, "
+              f"{body.count('## Claude')} Claude turn(s), "
+              f"{body.count('## ' + a.vendor)} reply(ies)")
+        return 0
+    res = call(a.vendor, model, DEBATE_SYSTEM, body)
+    record(a.vendor, model, "debate", a.name, body[-4000:], res)
+    if "error" in res:
+        print(res["error"], file=sys.stderr)
+        return 1
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(f"\n\n## {a.vendor}/{model} · {now()}\n\n{res['answer']}\n")
+    print(res["answer"])
+    print(f"\n-- appended to {os.path.relpath(path, ROOT)} "
+          f"({res.get('tokens') or '?'} tokens). Send that file back to Claude "
+          f"for the next turn.")
+    return 0
+
+
 def cmd_log(a) -> int:
     c = db()
     rows = c.execute("SELECT id,at,vendor,model,kind,claim,error,tokens FROM "
@@ -296,6 +380,35 @@ def selftest() -> int:
               got[0] == "boom" and got[1] is None)
     DB = keep
 
+    check("the debate prompt requires conceding a settled point",
+          "Concede a point the moment it is established" in DEBATE_SYSTEM)
+    check("the debate prompt forbids manufacturing a dispute",
+          "Do not manufacture a remaining dispute" in DEBATE_SYSTEM)
+
+    import types
+    keep_root = globals()["ROOT"]
+    with tempfile.TemporaryDirectory() as td:
+        globals()["ROOT"] = td
+        A = types.SimpleNamespace
+        rc = cmd_debate(A(action="init", name="t", topic="x", force=False,
+                          text=None, vendor="openai", model=None, dry_run=False))
+        check("init creates a transcript", rc == 0 and os.path.exists(transcript_path("t")))
+        rc = cmd_debate(A(action="init", name="t", topic="x", force=False,
+                          text=None, vendor="openai", model=None, dry_run=False))
+        check("init refuses to overwrite a running debate", rc == 2)
+        rc = cmd_debate(A(action="send", name="t", topic=None, text=None,
+                          force=False, vendor="openai", model=None, dry_run=True))
+        check("send refuses when Claude has not spoken yet", rc == 2)
+        rc = cmd_debate(A(action="say", name="t", topic=None, text="opening",
+                          force=False, vendor="openai", model=None, dry_run=False))
+        body = open(transcript_path("t"), encoding="utf-8").read()
+        check("a turn is appended, not overwritten",
+              rc == 0 and "opening" in body and "# Debate: x" in body)
+        rc = cmd_debate(A(action="send", name="t", topic=None, text=None,
+                          force=False, vendor="openai", model=None, dry_run=True))
+        check("send is ready once a turn exists", rc == 0)
+    globals()["ROOT"] = keep_root
+
     print()
     if fails:
         print(f"{len(fails)} failed")
@@ -323,6 +436,14 @@ def main(argv=None) -> int:
     p.add_argument("--max-evidence", type=int, default=12000)
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_challenge)
+
+    p = sub.add_parser("debate", help="a running argument between Claude and an outside model")
+    p.add_argument("--action", choices=["init", "say", "send", "show"], required=True)
+    p.add_argument("--name", default="main")
+    p.add_argument("--topic"); p.add_argument("--text")
+    p.add_argument("--force", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=cmd_debate)
 
     p = sub.add_parser("log"); p.add_argument("--limit", type=int, default=20)
     p.set_defaults(fn=cmd_log)
