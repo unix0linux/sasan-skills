@@ -9,7 +9,7 @@ track record scored by Brier, not by how convincing it sounded.
   python3 zal.py --history MISSION_ID
   python3 zal.py --scoreboard | --calibration
 """
-import argparse, concurrent.futures, json, sqlite3, sys, urllib.request, uuid
+import argparse, concurrent.futures, datetime as _dt, json, sqlite3, sys, urllib.request, uuid
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))          # ledger
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))      # tools/asha.py
@@ -78,7 +78,30 @@ def run(goal, mem, model, agents=3, workers=2, stop=None, confidence=None):
     if not 1 <= agents <= 1000 or not 1 <= workers <= 8: raise ValueError("agent or worker limit")
     mission = uuid.uuid4().hex
     stop = Path(stop) if stop else None
-    halted = lambda: stop is not None and stop.exists()
+    # A stop REQUEST and a stop CONFIRMATION are two different facts, and only
+    # the second was ever recorded. The stop file existing was the whole trace
+    # of the request: no time, no event, nothing in the log. So a reader could
+    # not tell "the user asked and the run is still winding down" from "nothing
+    # was asked", and a UI showing one word for both would reproduce the fifth
+    # class on screen — a channel with fewer states than the result.
+    #
+    # The request is recorded as an UPDATE, not a STOP, on purpose: STOP stays
+    # the terminal event, so the "exactly one terminal message" invariant is
+    # untouched. Emitted once, however many times halted() is called.
+    _stop_seen = {"at": None}
+
+    def halted():
+        if stop is None or not stop.exists():
+            return False
+        if _stop_seen["at"] is None:
+            _stop_seen["at"] = _dt.datetime.now(_dt.timezone.utc).isoformat()
+            try:
+                mem.emit(mission, "ZAL", "SIMORGH", "UPDATE",
+                         {"stop_requested": True, "at": _stop_seen["at"]})
+            except Exception:
+                pass          # a stop must never fail because its record did
+        return True
+
     mem.emit(mission, "ZAL", "SIMORGH", "TASK",
              {"goal": goal, "agents": agents, "workers": workers, "mode": model.name})
     results, errors, preds = [], [], []
@@ -166,6 +189,7 @@ def run(goal, mem, model, agents=3, workers=2, stop=None, confidence=None):
                             "failed" if status == "failed" else
                             "errors" if errors else "clean"),
                 agents_failed=len(errors),
+                stop_requested_at=_stop_seen["at"],
                 evidence_grade=("demo — not research" if model.name == "demo"
                                 else "unverified"),
                 errors=errors, predictions=preds, result=final)

@@ -152,17 +152,132 @@ def test_stop_conditions_exist() -> None:
     bad = []
     for p in tools():
         src = open(p, encoding="utf-8").read()
-        if "STOP" not in src or "while " not in src:
+        # Scope by STRUCTURE, not by text. This used to be
+        #     if "STOP" not in src or "while " not in src: continue
+        # which reads prose: tools/zalos/deskdata.py has no loop at all and was
+        # pulled into this guard because its docstring contains the words
+        # "STOP" and "while running". It then demanded signal handlers from a
+        # read-only JSON reader. A guard whose scope is decided by a substring
+        # judges files it has never looked at.
+        #
+        # The property is: a process that sits in a loop making paid or network
+        # calls must be stoppable from outside it. So the scope is a real loop
+        # AND a real outbound call, both read from the syntax tree.
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue                      # compilecheck.py owns that failure
+        # A `for` over a finite local collection is not the thing this guard
+        # exists for. Measured: libcheck, outsider and srcsearch have zero
+        # `while` loops and only `for` loops over fixed endpoint lists, and
+        # guard 1 separately requires every one of their calls to carry a
+        # timeout, so each is bounded twice over. The hazard is a loop whose
+        # trip count is not known before it starts — a `while` — because that
+        # is the one that can keep spending until something outside it says
+        # stop. Scoping this guard to any loop at all reported those three as
+        # unstoppable and said nothing true about them.
+        has_loop = any(isinstance(n, ast.While) for n in ast.walk(tree))
+        # Narrow on purpose. The first version of this detector matched any
+        # attribute named get/post/request, so every `dict.get(...)` in the
+        # repository counted as an outbound call and this guard reported 20
+        # files — including a JSON reader — as unstoppable network loops. A
+        # detector that over-matches is as useless as one that under-matches,
+        # and it is louder about it.
+        def _is_network(n):
+            if not isinstance(n, ast.Call):
+                return False
+            f = n.func
+            if isinstance(f, ast.Attribute):
+                if f.attr == "urlopen":
+                    return True
+                if f.attr in ("get", "post", "put") and isinstance(f.value, ast.Name) \
+                        and f.value.id in ("requests", "httpx", "session"):
+                    return True
+            return False
+
+        calls_out = any(_is_network(n) for n in ast.walk(tree))
+        if not (has_loop and calls_out):
             continue
         name = rel(p)
-        if "os.path.exists(STOP)" not in src:
-            bad.append(f"{name}: defines STOP but no loop checks for it")
+        # Any external stop mechanism counts, not one spelling of it. The
+        # earlier version demanded the literal `os.path.exists(STOP)`, so
+        # tools/zalos/zal.py — which IS stoppable, by a Path argument, and
+        # whose tests prove a stop file halts it and records the request —
+        # would have been reported as having none.
+        # Structural, because a substring list is not a property. The version
+        # before this accepted any of five spellings anywhere in the file, and
+        # a mutation that removed the stop-file check from the loop AND renamed
+        # one marker still passed, because another spelling survived elsewhere
+        # in the file. That is the presence-instead-of-behaviour trap for the
+        # fourth time in two days, this time inside the guard meant to catch
+        # it. So the question asked here is about the LOOP: does its body
+        # contain a branch that consults something outside the loop and leaves?
+        def _leaves(node):
+            return any(isinstance(n, (ast.Break, ast.Return)) for n in ast.walk(node))
+
+        def _consults_outside(test):
+            for n in ast.walk(test):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) \
+                        and n.func.attr in ("exists", "is_file", "is_set"):
+                    return True            # a file or an event, checked live
+                if isinstance(n, ast.Name) and n.id in ("stopping", "halted", "stop"):
+                    return True            # a flag a signal handler can set
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) \
+                        and n.func.id == "halted":
+                    return True
+            return False
+
+        # The check's NAME says "by file and by signal", so both are asked
+        # separately. Collapsing them into one boolean let a mutation that
+        # deleted the stop-file check pass on the strength of the signal flag
+        # alone — true, but not what the name claims, and a check whose name
+        # over-promises is how four of yesterday's findings hid.
+        def _branch_in_a_loop(pred):
+            for w in (n for n in ast.walk(tree) if isinstance(n, ast.While)):
+                for n in ast.walk(w):
+                    if isinstance(n, ast.If) and pred(n.test) and _leaves(n):
+                        return True
+            return False
+
+        def _file_test(test):
+            return any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                       and n.func.attr in ("exists", "is_file")
+                       for n in ast.walk(test))
+
+        def _flag_test(test):
+            for n in ast.walk(test):
+                if isinstance(n, ast.Name) and n.id in ("stopping", "halted", "stop"):
+                    return True
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) \
+                        and n.func.id == "halted":
+                    return True
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) \
+                        and n.func.attr == "is_set":
+                    return True
+            return False
+
+        if not _branch_in_a_loop(_file_test):
+            bad.append(f"{name}: no loop branch checks a stop FILE and leaves")
+        if not _branch_in_a_loop(_flag_test):
+            bad.append(f"{name}: no loop branch checks a stop FLAG and leaves")
+        elif "signal" in src:
+            for sig in ("SIGINT", "SIGTERM"):
+                if f"signal.signal(signal.{sig}" not in src:
+                    bad.append(f"{name}: has a stop flag but no {sig} handler to set it")
         # Again: presence is not coverage. Removing only the SIGINT handler left
         # "signal.signal" in the file and the first version of this test passed,
         # while Ctrl-C had stopped working. Both signals are named explicitly.
-        for sig in ("SIGINT", "SIGTERM"):
-            if f"signal.signal(signal.{sig}" not in src:
-                bad.append(f"{name}: no handler registered for {sig}")
+        # Signal handlers are a requirement for a process that SITS in the
+        # loop itself, not for a function a caller drives. zalos/zal.py takes a
+        # stop path from its caller and is stoppable; demanding that a library
+        # function install process-wide handlers would be wrong, and the
+        # earlier scope rule demanded exactly that.
+        own_loop_at_top = "signal" in src or "__main__" in src and any(
+            isinstance(n, (ast.While,)) for n in ast.walk(tree))
+        if own_loop_at_top and "signal" in src:
+            for sig in ("SIGINT", "SIGTERM"):
+                if f"signal.signal(signal.{sig}" not in src:
+                    bad.append(f"{name}: installs signal handling but not for {sig}")
     check("a long-running loop can be stopped by file and by signal", not bad,
           "; ".join(bad))
 
