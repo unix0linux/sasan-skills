@@ -135,6 +135,9 @@ def check_counts() -> dict:
     sites = [
         ("README.md", r"ZAL-TEST-SUITE:\s*(\d+)\s*suites"),
         ("skills/zal-os/SKILL.md", r"ZAL-TEST-SUITE,\s*(\d+)\s*suites"),
+        # PROFILE.md is pasted by hand into the owner's GitHub profile repo,
+        # so a stale number here is published somewhere this repo cannot reach.
+        ("PROFILE.md", r"\*\*(\d+)\s+runnable test suites\*\*"),
     ]
     bad = []
     for rel, pat in sites:
