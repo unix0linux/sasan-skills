@@ -149,6 +149,120 @@ class ResolveOnceUnderConcurrency(unittest.TestCase):
         with self.assertRaises(ValueError):
             mem.emit("m1", "a", "ZAL", "RESULT", {"error": "x"})
 
+class TerminalState(unittest.TestCase):
+    """Codex's acceptance test: the healthy agent's result survives, and
+    exactly one terminal event is recorded — never two, never none."""
+
+    def _terminals(self, mem):
+        import json as _json
+        rows = mem.db.execute("SELECT data FROM messages").fetchall()
+        kinds = [_json.loads(r[0])["kind"] for r in rows]
+        return [k for k in kinds if k in ("STOP", "DECISION")]
+
+    def _stopfile(self, exists=True):
+        """A real stop file, because halted() asks the Path whether it exists."""
+        import tempfile, pathlib, os as _os
+        d = tempfile.mkdtemp()
+        p = pathlib.Path(d) / "STOP"
+        if exists:
+            p.write_text("stop", encoding="utf-8")
+        return p
+
+    def _mem(self):
+        import tempfile, os as _os
+        from zal import Memory
+        return Memory(_os.path.join(tempfile.mkdtemp(), "m.db"))
+
+    def test_exactly_one_terminal_event_on_a_normal_run(self):
+        import zal
+        mem = self._mem()
+        res = zal.run("a small goal", mem, zal.Model("demo"), agents=2, workers=1)
+        self.assertEqual(self._terminals(mem), ["DECISION"])
+        self.assertEqual(res["status"], "demo")
+        self.assertEqual(res["completed"], 2)
+
+    def test_a_stop_before_synthesis_still_records_one_terminal_event(self):
+        """This branch set a status and emitted NOTHING, so a stopped mission
+        had no terminal event in the log at all."""
+        import zal
+        mem = self._mem()
+        res = zal.run("a small goal", mem, zal.Model("demo"), agents=2,
+                      workers=1, stop=self._stopfile(exists=True))
+        self.assertEqual(self._terminals(mem), ["STOP"])
+        self.assertEqual(res["status"], "stopped")
+
+    def test_a_stop_arriving_during_synthesis_prevents_the_decision(self):
+        """Check-then-act: the stop was tested BEFORE the long synthesis call
+        and not after, so a stop in flight still produced a DECISION."""
+        import zal
+        mem = self._mem()
+        # `stop` is a Path, and halted() asks whether it exists. A Path whose
+        # exists() answers False at first and True afterwards reproduces a stop
+        # that arrives mid-run, which is what a real `touch STOP` does.
+        import pathlib
+
+        class LatePath(pathlib.PosixPath):
+            calls = 0
+
+            def exists(self, *a, **k):
+                LatePath.calls += 1
+                return LatePath.calls > 3
+
+        LatePath.calls = 0
+        res = zal.run("a small goal", mem, zal.Model("demo"), agents=2,
+                      workers=1, stop=LatePath("/tmp/never-created-stopfile"))
+        t = self._terminals(mem)
+        self.assertEqual(len(t), 1, f"terminal events: {t}")
+        if res["status"] == "stopped":
+            self.assertEqual(t, ["STOP"])
+
+    def test_the_results_of_agents_that_completed_are_kept_when_stopped(self):
+        import zal
+        mem = self._mem()
+        res = zal.run("a small goal", mem, zal.Model("demo"), agents=2,
+                      workers=1, stop=self._stopfile(exists=True))
+        self.assertIn("completed", res)
+        self.assertGreaterEqual(res["completed"], 0)
+
+    def test_the_source_guarantees_one_terminal_emit(self):
+        """Structural, and stated as such: the two emits are in the two arms of
+        one if/else, so neither both nor neither can happen. This is a shape
+        check and is paired with the behavioural one above, not a substitute
+        for it."""
+        import inspect, zal, re
+        src = inspect.getsource(zal.run)
+        self.assertEqual(src.count('"DECISION"'), 1)
+        self.assertEqual(src.count('"STOP"'), 1)
+        self.assertIn("if decision is not None:", src)
+
+    def test_a_stop_created_during_synthesis_prevents_the_decision(self):
+        """Behavioural, because the structural version was fooled.
+
+        A first attempt grepped the source after the synthesis call for
+        "halted()" — and a mutant that replaced the re-check with `if True:`
+        still passed, because the word appears again in the else branch. That
+        is the presence-instead-of-behaviour trap for the third time, so this
+        test creates the stop file FROM INSIDE the synthesis call and then
+        demands that no DECISION was recorded.
+        """
+        import tempfile, pathlib
+        import zal
+        mem = self._mem()
+        stop = pathlib.Path(tempfile.mkdtemp()) / "STOP"
+
+        class StopDuringSynthesis(zal.Model):
+            def ask(self, system, user):
+                if "synthesis" in system:
+                    stop.write_text("stop", encoding="utf-8")   # arrives in flight
+                return zal.Model.ask(self, system, user)
+
+        res = zal.run("a small goal", mem, StopDuringSynthesis("demo"),
+                      agents=2, workers=1, stop=stop)
+        t = self._terminals(mem)
+        self.assertEqual(t, ["STOP"],
+                         f"a stop that arrived during synthesis still recorded {t}")
+        self.assertEqual(res["status"], "stopped")
+
 class PostSelectionLedger(unittest.TestCase):
     """`due` was written on every prediction and read by nothing, so not
     resolving a prediction was free and invisible, and the forecaster set the

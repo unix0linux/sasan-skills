@@ -126,6 +126,43 @@ class PostSelection(unittest.TestCase):
         r = bench.compare(base, cand)
         self.assertEqual(r["verdict"], "ADOPT", r["reason"])
 
+    def test_unknown_everywhere_is_the_same_as_deleting_the_case(self):
+        """Codex's counterexample. On b298081 this returned
+        "ADOPT, mean +0.256 over 15 cases" with all 18 ids present; the first
+        fix turned it into a TypeError, which is the same defect with a
+        traceback."""
+        base = self._base()
+        cand = {"cases": [{"id": c["id"], "scores": dict(c["scores"])}
+                          for c in base["cases"]]}
+        for c in cand["cases"][:6]:
+            c["scores"] = {k: 3 for k in bench.CRITERIA}
+        for c in cand["cases"][6:9]:
+            c["scores"] = {k: "unknown" for k in bench.CRITERIA}
+        r = bench.compare(base, cand)
+        self.assertEqual(r["verdict"], "REJECT", r["reason"])
+        self.assertEqual(len(r["unscored_in_candidate"]), 3)
+        self.assertEqual(r["dropped_from_baseline"], [])   # the ids are all there
+
+    def test_a_partly_unknown_case_is_still_compared(self):
+        """The control: 'unknown' on ONE criterion is legitimate, and the case
+        must stay in the comparison rather than being swept out with the
+        neutered ones."""
+        base = self._base()
+        cand = {"cases": [{"id": c["id"], "scores": dict(c["scores"])}
+                          for c in base["cases"]]}
+        cand["cases"][0]["scores"][bench.CRITERIA[0]] = "unknown"
+        r = bench.compare(base, cand)
+        self.assertEqual(r["unscored_in_candidate"], [])
+        self.assertEqual(r["scored_by_both"], len(base["cases"]))
+
+    def test_an_all_unknown_candidate_does_not_crash(self):
+        base = self._base()
+        cand = {"cases": [{"id": c["id"], "scores": {k: "unknown" for k in bench.CRITERIA}}
+                          for c in base["cases"]]}
+        r = bench.compare(base, cand)          # must not raise
+        self.assertEqual(r["verdict"], "REJECT", r["reason"])
+        self.assertIsNone(r["candidate_mean"])
+
     def test_the_noise_floor_is_derived_not_typed(self):
         self.assertAlmostEqual(bench.MIN_EFFECT, 1.0 / len(bench.CRITERIA))
 

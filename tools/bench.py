@@ -92,6 +92,25 @@ def compare(base, cand):
     # that obeys the verdict adopts a version that zeroes three cases.
     dropped_from_baseline = sorted(set(bi) - set(ci))
 
+    # Deleting a case is one way to leave the comparison; emptying it is
+    # another, and the first fix closed only the first. Codex's counterexample,
+    # reproduced on b298081: keep all 18 ids, set every criterion of the three
+    # regressed cases to "unknown", and the verdict goes from REJECT to
+    # "ADOPT, mean +0.256 over 15 cases" — the phrase "over 15 cases" printed
+    # beside 18 present ids. case_mean() skips "unknown" and returns None, and
+    # a None delta was simply not appended to `deltas`, so the case left the
+    # population without leaving the file. On the fixed SHA the same input
+    # stopped being an ADOPT and started being a TypeError in the shared-mean
+    # arithmetic — a crash is not a defence, it is the same defect with a
+    # traceback.
+    #
+    # A case the baseline scored and the candidate does not is withdrawn
+    # coverage. That is a REJECT, named, and the names are the point: the whole
+    # class is a population changing without anybody being told.
+    unscored_in_candidate = sorted(
+        i for i in shared
+        if case_mean(bi[i]) is not None and case_mean(ci[i]) is None)
+
     # The sign test could never perform a sign test. An exhaustive enumeration
     # of 1,118,480 baseline/candidate configurations found `worse > 0` reachable
     # at the p-branch in ZERO of them: the regression gate two lines above
@@ -114,6 +133,12 @@ def compare(base, cand):
     under_powered = worse == 0 and better > 0
 
     if criticals: verdict, why = "REJECT", f"critical defect: {', '.join(criticals)}"
+    elif unscored_in_candidate:
+        verdict, why = "REJECT", ("the candidate scores no criterion on frozen "
+                                  "baseline case(s): "
+                                  + ", ".join(unscored_in_candidate)
+                                  + " — 'unknown' everywhere removes a case "
+                                    "from the comparison as surely as deleting it")
     elif dropped_from_baseline:
         verdict, why = "REJECT", ("the candidate omits frozen baseline case(s): "
                                   + ", ".join(dropped_from_baseline)
@@ -142,14 +167,22 @@ def compare(base, cand):
     # does badly on could reach ADOPT. skills/aeon-benchmark/SKILL.md already
     # states the contract this did not enforce: compare on the same cases.
     added_in_candidate = sorted(set(ci) - set(bi))
-    b_shared = sum(case_mean(bi[i]) for i in shared) / len(shared)
-    c_shared = sum(case_mean(ci[i]) for i in shared) / len(shared)
+    # Only cases both sides actually scored, and never a crash: the previous
+    # version summed case_mean() over every shared id and raised TypeError the
+    # moment one side returned None.
+    both = [i for i in shared
+            if case_mean(bi[i]) is not None and case_mean(ci[i]) is not None]
+    b_shared = (sum(case_mean(bi[i]) for i in both) / len(both)) if both else None
+    c_shared = (sum(case_mean(ci[i]) for i in both) / len(both)) if both else None
     return {"verdict": verdict, "reason": why, "mean_delta": round(mean_d, 4),
             "shared_cases": len(shared),
             "dropped_from_baseline": dropped_from_baseline,
             "added_in_candidate": added_in_candidate,
             "better": better, "worse": worse, "p": round(p, 4), "cases": rows,
-            "baseline_mean": round(b_shared, 4), "candidate_mean": round(c_shared, 4),
+            "scored_by_both": len(both),
+            "unscored_in_candidate": unscored_in_candidate,
+            "baseline_mean": round(b_shared, 4) if b_shared is not None else None,
+            "candidate_mean": round(c_shared, 4) if c_shared is not None else None,
             "baseline_mean_all_cases": run_mean(base),
             "candidate_mean_all_cases": run_mean(cand)}
 

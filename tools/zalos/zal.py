@@ -115,23 +115,45 @@ def run(goal, mem, model, agents=3, workers=2, stop=None, confidence=None):
                                  evidence=[f"exception:{type(e).__name__}"])
                     except Exception as inner:
                         errors.append(f"{name}: could not record the failure: {inner}")
-    if halted() or not results:
-        status = "stopped" if halted() else "failed"
-        final = "No final synthesis."
-        mem.emit(mission, "ZAL", "SIMORGH", "STOP", {"status": status})
-    else:
+    # Every mission ends with EXACTLY ONE terminal message, STOP or DECISION,
+    # and never neither. Two defects were reported here and both are real:
+    #
+    #   * The old `if halted()` before the synthesis call was a check-then-act
+    #     race. A stop arriving WHILE `model.ask("AHURA: synthesis", ...)` was
+    #     in flight — which is the long call, and so the likely moment — left
+    #     the DECISION to be emitted anyway, so a mission that was stopped
+    #     still recorded a decision. It is re-checked after the call now.
+    #   * The "stopped before synthesis" branch set a status and emitted
+    #     nothing at all, so that mission had no terminal event in the message
+    #     log. The log was the only record, and it did not say the mission had
+    #     ended.
+    #
+    # The results of agents that did succeed are kept in every path: `results`
+    # is never discarded on the way out, and `completed` counts it.
+    decision = None
+    if results and not halted():
         sample = json.dumps(results[:12], ensure_ascii=False)[:18000]
         critique = model.ask("DAD: independent critique", f"Goal: {goal}\nUnverified proposals: {sample}")
         mem.emit(mission, "DAD", "SIMORGH", "CHALLENGE", {"critique": critique}, evidence=["proposals"])
-        if halted():
-            status, final = "stopped", "Stopped before synthesis."
-        else:
+        if not halted():
             final = model.ask("AHURA: synthesis", f"Goal: {goal}\nProposals: {sample}\nCritique: {critique}\n"
                               "Return a deliverable or plan, unresolved gaps, tests and next steps. No invented evidence.")
-            status = "demo" if model.name == "demo" else ("partial" if errors or len(results) > 12 else "unverified")
-            mem.emit(mission, "AHURA", "ZAL", "DECISION",
-                     {"status": status, "result": final, "reviewed_proposals": min(12, len(results))},
-                     evidence=["proposals", "critique"])
+            # re-checked AFTER the synthesis call, not only before it
+            if not halted():
+                status = "demo" if model.name == "demo" else ("partial" if errors or len(results) > 12 else "unverified")
+                decision = {"status": status, "result": final,
+                            "reviewed_proposals": min(12, len(results))}
+
+    if decision is not None:
+        final = decision["result"]; status = decision["status"]
+        mem.emit(mission, "AHURA", "ZAL", "DECISION", decision,
+                 evidence=["proposals", "critique"])
+    else:
+        status = "stopped" if halted() else "failed"
+        final = ("Stopped; the results of the agents that completed are kept."
+                 if halted() else "No final synthesis.")
+        mem.emit(mission, "ZAL", "SIMORGH", "STOP",
+                 {"status": status, "completed": len(results)})
     return dict(mission=mission, status=status, goal=goal, completed=len(results),
                 errors=errors, predictions=preds, result=final)
 
