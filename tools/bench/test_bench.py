@@ -126,6 +126,51 @@ class PostSelection(unittest.TestCase):
         r = bench.compare(base, cand)
         self.assertEqual(r["verdict"], "ADOPT", r["reason"])
 
+    def test_withdrawing_five_of_six_criteria_is_not_an_improvement(self):
+        """Codex's decisive test. Case-level detection was the wrong
+        granularity: with ONE criterion set to 3 and five to "unknown", the
+        case still has a mean over its single survivor, so dropping five
+        sixths of the measurement read as "ADOPT, mean +0.213 over 18 cases".
+        """
+        base = self._base()
+        cand = {"cases": [{"id": c["id"], "scores": dict(c["scores"])}
+                          for c in base["cases"]]}
+        for c in cand["cases"][:6]:
+            c["scores"] = {bench.CRITERIA[0]: 3}
+            c["scores"].update({k: "unknown" for k in bench.CRITERIA[1:]})
+        r = bench.compare(base, cand)
+        self.assertEqual(r["verdict"], "REJECT", r["reason"])
+        self.assertEqual(len(r["withdrawn_cells"]), 6 * (len(bench.CRITERIA) - 1))
+        # the acceptance criterion: the names are reported
+        self.assertIn(f"{cand['cases'][0]['id']}.{bench.CRITERIA[1]}",
+                      r["withdrawn_cells"])
+
+    def test_one_withdrawn_cell_is_enough_to_reject(self):
+        base = self._base()
+        cand = {"cases": [{"id": c["id"], "scores": dict(c["scores"])}
+                          for c in base["cases"]]}
+        for c in cand["cases"][:6]:
+            c["scores"] = {k: 3 for k in bench.CRITERIA}
+        cand["cases"][7]["scores"][bench.CRITERIA[2]] = "unknown"
+        r = bench.compare(base, cand)
+        self.assertEqual(r["verdict"], "REJECT", r["reason"])
+        self.assertEqual(r["withdrawn_cells"],
+                         [f"{cand['cases'][7]['id']}.{bench.CRITERIA[2]}"])
+
+    def test_a_cell_the_baseline_never_scored_is_not_withdrawn(self):
+        """The control: a criterion the BASELINE left unknown may stay unknown
+        in the candidate. Only a cell that loses coverage counts."""
+        base = self._base()
+        base["cases"][0]["scores"][bench.CRITERIA[0]] = "unknown"
+        cand = {"cases": [{"id": c["id"], "scores": dict(c["scores"])}
+                          for c in base["cases"]]}
+        for c in cand["cases"][:6]:
+            for k in bench.CRITERIA:
+                if bench._scored(base["cases"][cand["cases"].index(c)], k):
+                    c["scores"][k] = 3
+        r = bench.compare(base, cand)
+        self.assertEqual(r["withdrawn_cells"], [])
+
     def test_unknown_everywhere_is_the_same_as_deleting_the_case(self):
         """Codex's counterexample. On b298081 this returned
         "ADOPT, mean +0.256 over 15 cases" with all 18 ids present; the first
@@ -140,7 +185,7 @@ class PostSelection(unittest.TestCase):
             c["scores"] = {k: "unknown" for k in bench.CRITERIA}
         r = bench.compare(base, cand)
         self.assertEqual(r["verdict"], "REJECT", r["reason"])
-        self.assertEqual(len(r["unscored_in_candidate"]), 3)
+        self.assertEqual(len(r["withdrawn_cells"]), 3 * len(bench.CRITERIA))
         self.assertEqual(r["dropped_from_baseline"], [])   # the ids are all there
 
     def test_a_partly_unknown_case_is_still_compared(self):
@@ -152,8 +197,9 @@ class PostSelection(unittest.TestCase):
                           for c in base["cases"]]}
         cand["cases"][0]["scores"][bench.CRITERIA[0]] = "unknown"
         r = bench.compare(base, cand)
-        self.assertEqual(r["unscored_in_candidate"], [])
-        self.assertEqual(r["scored_by_both"], len(base["cases"]))
+        # one criterion unknown IS a withdrawn cell now, and that is the point
+        self.assertEqual(len(r["withdrawn_cells"]), 1)
+        self.assertEqual(r["verdict"], "REJECT")
 
     def test_an_all_unknown_candidate_does_not_crash(self):
         base = self._base()

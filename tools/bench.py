@@ -46,6 +46,12 @@ def validate(run):
 MIN_EFFECT = 1.0 / len(CRITERIA)
 
 
+def _scored(case, criterion):
+    """True if this case gives this criterion a real number, not "unknown"."""
+    v = case.get("scores", {}).get(criterion, "unknown")
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
 def case_mean(case):
     vals = [v for k, v in case["scores"].items() if k in CRITERIA and v != "unknown"]
     return sum(vals) / len(vals) if vals else None
@@ -107,9 +113,21 @@ def compare(base, cand):
     # A case the baseline scored and the candidate does not is withdrawn
     # coverage. That is a REJECT, named, and the names are the point: the whole
     # class is a population changing without anybody being told.
-    unscored_in_candidate = sorted(
-        i for i in shared
-        if case_mean(bi[i]) is not None and case_mean(ci[i]) is None)
+    # Case-level was still the wrong granularity, and Codex's decisive test
+    # proved it on 90e0ecf: take six cases, set ONE criterion to 3 and the
+    # other FIVE to "unknown". The case still has a mean — over the single
+    # surviving criterion — so `case_mean` returns a number, the case stays in
+    # the population, and dropping five sixths of the measurement reads as
+    #
+    #     ADOPT - mean +0.213 over 18 cases
+    #
+    # Withdrawing coverage was rendered as an improvement of 0.213. So the
+    # comparison is on the fixed (case id, criterion) MATRIX, as the council
+    # proposed: any cell the baseline scored and the candidate does not is
+    # named, whether it is one cell or all six.
+    withdrawn_cells = sorted(
+        f"{i}.{k}" for i in shared for k in CRITERIA
+        if _scored(bi[i], k) and not _scored(ci[i], k))
 
     # The sign test could never perform a sign test. An exhaustive enumeration
     # of 1,118,480 baseline/candidate configurations found `worse > 0` reachable
@@ -133,12 +151,14 @@ def compare(base, cand):
     under_powered = worse == 0 and better > 0
 
     if criticals: verdict, why = "REJECT", f"critical defect: {', '.join(criticals)}"
-    elif unscored_in_candidate:
-        verdict, why = "REJECT", ("the candidate scores no criterion on frozen "
-                                  "baseline case(s): "
-                                  + ", ".join(unscored_in_candidate)
-                                  + " — 'unknown' everywhere removes a case "
-                                    "from the comparison as surely as deleting it")
+    elif withdrawn_cells:
+        shown = ", ".join(withdrawn_cells[:8])
+        more = f" and {len(withdrawn_cells) - 8} more" if len(withdrawn_cells) > 8 else ""
+        verdict, why = "REJECT", (
+            f"the candidate withdraws {len(withdrawn_cells)} scored cell(s) the "
+            f"baseline measured: {shown}{more} — reducing coverage is not an "
+            f"improvement, and 'unknown' removes a cell from the comparison as "
+            f"surely as deleting the case")
     elif dropped_from_baseline:
         verdict, why = "REJECT", ("the candidate omits frozen baseline case(s): "
                                   + ", ".join(dropped_from_baseline)
@@ -180,7 +200,7 @@ def compare(base, cand):
             "added_in_candidate": added_in_candidate,
             "better": better, "worse": worse, "p": round(p, 4), "cases": rows,
             "scored_by_both": len(both),
-            "unscored_in_candidate": unscored_in_candidate,
+            "withdrawn_cells": withdrawn_cells,
             "baseline_mean": round(b_shared, 4) if b_shared is not None else None,
             "candidate_mean": round(c_shared, 4) if c_shared is not None else None,
             "baseline_mean_all_cases": run_mean(base),

@@ -154,7 +154,20 @@ def run(goal, mem, model, agents=3, workers=2, stop=None, confidence=None):
                  if halted() else "No final synthesis.")
         mem.emit(mission, "ZAL", "SIMORGH", "STOP",
                  {"status": status, "completed": len(results)})
+    # `status` used to carry two unrelated facts in one string: WHICH MODEL ran
+    # ("demo") and WHETHER ANYTHING WENT WRONG ("partial"). A demo run with
+    # three failed agents and a demo run with none were both "demo", and a real
+    # run with failures was "partial" with no way to ask which. One field
+    # cannot answer two questions, which is the fifth class in miniature. They
+    # are separate now, and `status` is kept so nothing that reads it breaks.
     return dict(mission=mission, status=status, goal=goal, completed=len(results),
+                mode=model.name,
+                run_health=("stopped" if status == "stopped" else
+                            "failed" if status == "failed" else
+                            "errors" if errors else "clean"),
+                agents_failed=len(errors),
+                evidence_grade=("demo — not research" if model.name == "demo"
+                                else "unverified"),
                 errors=errors, predictions=preds, result=final)
 
 def main():
