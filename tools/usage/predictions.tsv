@@ -1,0 +1,35 @@
+# One line per skill. Put your honest probability in column 2.
+# 0.05 means 'almost certainly not'; 0.95 means 'almost certainly yes'.
+# 0 and 1 are refused by the ledger: nothing is certain.
+# The claim is: I will invoke this skill at least once, for a real task
+# that is NOT about this repository, on or before 2026-12-13.
+# Guessing a flat 0.5 everywhere wastes the exercise - the score only
+# means something if the numbers differ from each other.
+#
+# skill	probability
+aeon-benchmark	
+agent-company	
+ai-model-negotiator	
+antivirus-engine	
+artificial-life-lab	
+asha	
+autonomous-agent-swarm	
+computational-discovery-lab	
+crypto-trading-systems	
+deep-web-research	
+dream-engineering	
+kaveh	
+linux-live-iso-builder	
+miras	
+persian-language-pro	
+philosophy-religion-reasoner	
+radio-satellite-comms	
+sasan-world-libraries	
+skill-forge	
+space-systems-engineering	
+superforecasting	
+zal-autogenesis	
+zal-bios	
+zal-javidan	
+zal-os	
+zk-proof-engineering	

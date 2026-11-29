@@ -6,3 +6,6 @@ tools/watch/watch.db-shm
 # compiled python: 13 .pyc files were tracked until 2026-11-29
 __pycache__/
 *.pyc
+tools/usage/usage.db
+tools/usage/usage.db-wal
+tools/usage/usage.db-shm

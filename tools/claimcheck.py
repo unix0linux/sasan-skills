@@ -142,7 +142,7 @@ def check_counts() -> dict:
             if int(found) != real:
                 bad.append(f"{rel} says {found}")
     words = {"twenty-four": 24, "twenty-five": 25, "twenty-six": 26,
-             "twenty-seven": 27, "twenty-eight": 28}
+             "twenty-seven": 27, "twenty-eight": 28, "twenty-nine": 29, "thirty": 30}
     for rel in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"):
         for w, n in words.items():
             if re.search(w + r"\s+runnable\s+test\s+suites", read(rel), re.I) and n != real:
