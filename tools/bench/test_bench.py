@@ -1,5 +1,6 @@
 import unittest, sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import bench
 from bench import validate, compare, case_mean, sign_test_p
 
 def mk(v, *scores):
@@ -79,6 +80,78 @@ class JudgeThresholds(unittest.TestCase):
     def test_the_arithmetic_the_verdict_rests_on(self):
         self.assertLessEqual(sign_test_p(6, 0), 0.05)
         self.assertGreater(sign_test_p(5, 0), 0.05)
+
+
+class PostSelection(unittest.TestCase):
+    """The sixth defect class: a statistic over a population the measured
+    party, or an earlier gate of the same procedure, already filtered."""
+
+    def _base(self, n=18, score=2):
+        return {"cases": [{"id": f"c{i}", "scores": {k: score for k in bench.CRITERIA}}
+                          for i in range(n)]}
+
+    def test_a_candidate_may_not_omit_a_frozen_case(self):
+        """Deleting the cases it does badly on turned REJECT into ADOPT."""
+        base = self._base()
+        cand = {"cases": [dict(c) for c in base["cases"]]}
+        for c in cand["cases"][:6]:
+            c["scores"] = {k: 3 for k in bench.CRITERIA}
+        for c in cand["cases"][6:9]:
+            c["scores"] = {k: 0 for k in bench.CRITERIA}
+        self.assertEqual(bench.compare(base, cand)["verdict"], "REJECT")
+        shrunk = {"cases": cand["cases"][:6] + cand["cases"][9:]}
+        r = bench.compare(base, shrunk)
+        self.assertEqual(r["verdict"], "REJECT", r["reason"])
+        self.assertIn("omits", r["reason"])
+        self.assertEqual(len(r["dropped_from_baseline"]), 3)
+
+    def test_one_scorer_keystroke_is_not_an_improvement(self):
+        """+1 on one criterion in 6 of 18 cases reached ADOPT at p=0.031."""
+        base = self._base()
+        cand = {"cases": [{"id": c["id"], "scores": dict(c["scores"])}
+                          for c in base["cases"]]}
+        for c in cand["cases"][:6]:
+            c["scores"][bench.CRITERIA[0]] = 3
+        r = bench.compare(base, cand)
+        self.assertEqual(r["verdict"], "INCONCLUSIVE", r["reason"])
+        self.assertLess(r["mean_delta"], bench.MIN_EFFECT)
+
+    def test_a_real_improvement_still_adopts(self):
+        """The control: the magnitude gate must not reject everything."""
+        base = self._base()
+        cand = {"cases": [{"id": c["id"], "scores": dict(c["scores"])}
+                          for c in base["cases"]]}
+        for c in cand["cases"][:6]:
+            c["scores"] = {k: 3 for k in bench.CRITERIA}
+        r = bench.compare(base, cand)
+        self.assertEqual(r["verdict"], "ADOPT", r["reason"])
+
+    def test_the_noise_floor_is_derived_not_typed(self):
+        self.assertAlmostEqual(bench.MIN_EFFECT, 1.0 / len(bench.CRITERIA))
+
+    def test_the_adopt_reason_does_not_call_p_significance(self):
+        """p is 2**(1-better) once the regression gate has run: a count."""
+        base = self._base()
+        cand = {"cases": [{"id": c["id"], "scores": dict(c["scores"])}
+                          for c in base["cases"]]}
+        for c in cand["cases"][:6]:
+            c["scores"] = {k: 3 for k in bench.CRITERIA}
+        reason = bench.compare(base, cand)["reason"]
+        self.assertNotIn("significant", reason)
+        self.assertIn("not evidence about noise", reason)
+
+    def test_worse_is_unreachable_at_the_p_branch(self):
+        """Pin the fact itself: any worsened case is rejected before p is read,
+        so a nonzero `worse` can never reach a verdict that mentions p."""
+        base = self._base()
+        cand = {"cases": [{"id": c["id"], "scores": dict(c["scores"])}
+                          for c in base["cases"]]}
+        cand["cases"][0]["scores"] = {k: 3 for k in bench.CRITERIA}
+        cand["cases"][1]["scores"] = {k: 1 for k in bench.CRITERIA}
+        r = bench.compare(base, cand)
+        self.assertEqual(r["verdict"], "REJECT")
+        self.assertGreater(r["worse"], 0)
+        self.assertNotIn("p=", r["reason"])
 
 
 if __name__ == "__main__": unittest.main()

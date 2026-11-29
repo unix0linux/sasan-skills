@@ -39,6 +39,13 @@ def validate(run):
             errs.append(f"case {c.get('id',i)}: critical_defect must be true/false")
     return errs
 
+# One rubric point on one of the criteria, as a change in a case mean. This is
+# the smallest effect a single scorer keystroke can produce, and it is the floor
+# an improvement has to clear to be called one. Derived from CRITERIA rather
+# than typed, so adding a criterion moves it.
+MIN_EFFECT = 1.0 / len(CRITERIA)
+
+
 def case_mean(case):
     vals = [v for k, v in case["scores"].items() if k in CRITERIA and v != "unknown"]
     return sum(vals) / len(vals) if vals else None
@@ -73,11 +80,59 @@ def compare(base, cand):
     regressions = [r[0] for r in rows if r[3] is not None and r[3] < 0]
     criticals = [i for i in shared if ci[i].get("critical_defect")]
     p = sign_test_p(better, worse)
+
+    # A candidate must not be allowed to choose the population it is judged on.
+    # The comment below this block has named this exploit since 2026-11-29 and
+    # said the contract was not enforced — and then did not enforce it:
+    # dropped_from_baseline was computed AFTER the verdict and consulted by no
+    # branch. Measured: a candidate that regresses three frozen cases to zero
+    # gets REJECT; delete those three cases from the file and the same
+    # candidate gets "ADOPT, mean +0.067 over 15 cases, p=0.031" and exit 0.
+    # The `!!` warning printed above it blocks nothing, and a scheduled task
+    # that obeys the verdict adopts a version that zeroes three cases.
+    dropped_from_baseline = sorted(set(bi) - set(ci))
+
+    # The sign test could never perform a sign test. An exhaustive enumeration
+    # of 1,118,480 baseline/candidate configurations found `worse > 0` reachable
+    # at the p-branch in ZERO of them: the regression gate two lines above
+    # already rejects every case with a single worsened case, so by the time p
+    # is read, worse is identically 0 and p == 2^(1-better) — a relabelling of
+    # the count of improved cases. It carries no information about scorer
+    # noise, which is the only thing a significance test was installed to
+    # screen. Two proofs that it has no power: adding ONE rubric point in ONE
+    # criterion on 6 of 18 cases reaches p=0.031 and ADOPT, and maxing those
+    # same 6 cases to 3/3 everywhere — a mean delta 3.8x larger — returns the
+    # SAME p=0.0312. Magnitude is invisible to it.
+    #
+    # The gate is not loosened to rescue the test; a no-regression rule is
+    # stronger than a sign test and is kept. Instead the honest screen is on
+    # MAGNITUDE: an improvement must be bigger than what one scorer keystroke
+    # can produce. One rubric point on one of the six criteria moves a case
+    # mean by 1/6, so MIN_EFFECT is that, and a run whose mean improvement is
+    # smaller than a single point on a single criterion in a single case is
+    # INCONCLUSIVE rather than significant.
+    under_powered = worse == 0 and better > 0
+
     if criticals: verdict, why = "REJECT", f"critical defect: {', '.join(criticals)}"
+    elif dropped_from_baseline:
+        verdict, why = "REJECT", ("the candidate omits frozen baseline case(s): "
+                                  + ", ".join(dropped_from_baseline)
+                                  + " — compare on the same cases or state the change")
     elif regressions: verdict, why = "REJECT", f"regression on: {', '.join(regressions)}"
     elif mean_d <= 0: verdict, why = "REJECT", "no measured improvement"
-    elif p > 0.05: verdict, why = "INCONCLUSIVE", f"improvement not significant (sign test p={p:.3f}); add cases"
-    else: verdict, why = "ADOPT", f"mean +{mean_d:.3f} over {len(deltas)} cases, p={p:.3f}"
+    elif mean_d < MIN_EFFECT:
+        verdict, why = "INCONCLUSIVE", (
+            f"mean +{mean_d:.3f} is smaller than one rubric point on one "
+            f"criterion ({MIN_EFFECT:.3f}); within scorer noise")
+    elif p > 0.05: verdict, why = "INCONCLUSIVE", f"only {better} of {len(deltas)} cases improved (p={p:.3f}); add cases"
+    elif under_powered: verdict, why = "ADOPT", (
+        f"mean +{mean_d:.3f} over {len(deltas)} cases clears the "
+        f"{MIN_EFFECT:.3f} noise floor; {better} improved and 0 worsened, so "
+        f"p={p:.3f} is a restatement of that count, not evidence about noise — "
+        f"the magnitude is what carries this verdict")
+    else: verdict, why = "ADOPT", (
+        f"mean +{mean_d:.3f} over {len(deltas)} cases, {better} improved, "
+        f"{worse} worsened, p={p:.3f}")
     # The two headline means were run_mean(base) and run_mean(cand) — each over
     # ALL of its own file's cases, while every per-case delta and the sign test
     # used the shared set only. With 18 baseline cases and 15 candidate cases,
@@ -86,7 +141,6 @@ def compare(base, cand):
     # same collapse is exploitable: a candidate that simply OMITS the cases it
     # does badly on could reach ADOPT. skills/aeon-benchmark/SKILL.md already
     # states the contract this did not enforce: compare on the same cases.
-    dropped_from_baseline = sorted(set(bi) - set(ci))
     added_in_candidate = sorted(set(ci) - set(bi))
     b_shared = sum(case_mean(bi[i]) for i in shared) / len(shared)
     c_shared = sum(case_mean(ci[i]) for i in shared) / len(shared)

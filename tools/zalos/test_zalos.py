@@ -149,4 +149,44 @@ class ResolveOnceUnderConcurrency(unittest.TestCase):
         with self.assertRaises(ValueError):
             mem.emit("m1", "a", "ZAL", "RESULT", {"error": "x"})
 
+class PostSelectionLedger(unittest.TestCase):
+    """`due` was written on every prediction and read by nothing, so not
+    resolving a prediction was free and invisible, and the forecaster set the
+    denominator after the outcomes were known."""
+
+    def setUp(self):
+        import tempfile, os as _os
+        self.db = _os.path.join(tempfile.mkdtemp(), "l.sqlite")
+        self.L = Ledger(self.db)
+
+    def test_overdue_predictions_are_findable(self):
+        kept = self.L.predict("m", "me", "a claim that came due", 0.7, "2020-01-01")
+        self.L.predict("m", "me", "another that came due", 0.7, "2020-01-01")
+        future = self.L.predict("m", "me", "not due yet", 0.7, "2999-01-01")
+        od = [r["id"] for r in self.L.overdue("m")]
+        self.assertEqual(len(od), 2)
+        self.assertIn(kept, od)
+        self.assertNotIn(future, od)
+
+    def test_resolving_removes_it_from_overdue(self):
+        pid = self.L.predict("m", "me", "c", 0.7, "2020-01-01")
+        self.assertEqual(len(self.L.overdue("m")), 1)
+        self.L.resolve(pid, True)
+        self.assertEqual(self.L.overdue("m"), [])
+
+    def test_a_prediction_with_no_due_date_is_not_counted_overdue(self):
+        """The control: `overdue` must not sweep in every open prediction."""
+        self.L.predict("m", "me", "no due date", 0.7, None)
+        self.assertEqual(self.L.overdue("m"), [])
+
+    def test_the_scored_fraction_of_due_is_what_it_claims(self):
+        for i in range(10):
+            pid = self.L.predict("m", "me", f"c{i}", 0.7, "2020-01-01")
+            if i < 2:
+                self.L.resolve(pid, True)
+        resolved, od = self.L.resolved("m"), self.L.overdue("m")
+        self.assertEqual((len(resolved), len(od)), (2, 8))
+        self.assertAlmostEqual(len(resolved) / (len(resolved) + len(od)), 0.2)
+
+
 if __name__ == "__main__": unittest.main()

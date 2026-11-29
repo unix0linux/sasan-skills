@@ -72,6 +72,33 @@ class Ledger:
         return [dict(zip(("id","mission","agent","claim","p","outcome"), r))
                 for r in self.db.execute(q, a)]
 
+    def overdue(self, mission=None, today=None):
+        """Predictions that came due and were never resolved.
+
+        `due` was written on every prediction and read by NOTHING: no SELECT in
+        this file referenced it, and every statistic ran on `WHERE outcome IS
+        NOT NULL`. So the forecaster chose the denominator after the outcomes
+        were known, and declining to resolve was free and invisible.
+
+        Measured on the documented workflow: 26 predictions, five resolved —
+        the five skills actually used — and 21 left overdue. The ledger
+        reported `brier 0.045, status ranked`, past the n>=5 gate. Over all 26
+        that came due the honest figure is 0.2994, worse than answering 50%
+        every time, a factor of 6.7. And the sign of the conclusion inverted:
+        the calibration table printed `predicted 0.725, observed 1.0`, the
+        signature of UNDERconfidence — be bolder — where the full population
+        gives `predicted 0.611, observed 0.087`, gross overconfidence.
+
+        The instrument was built so the answer could hurt. It could not.
+        """
+        t = today or date.today().isoformat()
+        q = ("SELECT id,mission,agent,claim,p,due FROM predictions "
+             "WHERE outcome IS NULL AND due IS NOT NULL AND due <= ?")
+        a = (t,)
+        if mission: q += " AND mission=?"; a = (t, mission)
+        return [dict(zip(("id","mission","agent","claim","p","due"), r))
+                for r in self.db.execute(q, a)]
+
 def brier(rows):
     """Mean squared error of probabilistic forecasts. 0 is perfect, 0.25 is always-50%."""
     return sum((r["p"] - r["outcome"]) ** 2 for r in rows) / len(rows) if rows else None
@@ -120,12 +147,36 @@ def main():
         L.resolve(a.id, a.outcome == "true", a.note); print("resolved", a.id)
     else:
         rows = L.resolved(a.mission or None)
+        od = L.overdue(a.mission or None)
         if not rows: print("no resolved predictions yet"); sys.exit(1)
+        # Every statistic below is over the rows the operator chose to resolve.
+        # The ones that came due and were left alone are named here and counted
+        # in the same breath, because a denominator the measured party selects
+        # after the fact is not a measurement. A worked example: five resolved
+        # out of twenty-six due reported brier 0.045 where the honest figure
+        # was 0.2994, and inverted the calibration verdict from overconfident
+        # to underconfident.
+        selection = {
+            "resolved": len(rows),
+            "overdue_unresolved": len(od),
+            "scored_fraction_of_due": round(len(rows) / (len(rows) + len(od)), 4)
+                                      if (rows or od) else None,
+            "overdue_ids": [r["id"] for r in od[:20]],
+            "note": ("every figure here is over the RESOLVED rows only; "
+                     f"{len(od)} prediction(s) came due and were not resolved, "
+                     "so this is not a measurement of the forecaster until "
+                     "that number is zero") if od else
+                    "every prediction that came due has been resolved",
+        }
         if a.cmd == "score":
             print(json.dumps({"n": len(rows), "brier": round(brier(rows), 4),
                               "skill_vs_base_rate": (lambda s: round(s,4) if s is not None else None)(skill_vs_base_rate(rows)),
+                              "selection": selection,
                               "agents": scoreboard(rows)}, ensure_ascii=False, indent=1))
         else:
-            print(json.dumps(calibration(rows), ensure_ascii=False, indent=1))
+            print(json.dumps({"selection": selection,
+                              "bins": calibration(rows)}, ensure_ascii=False, indent=1))
+        if od:
+            sys.exit(2)      # a figure computed on a chosen subset is not a pass
 
 if __name__ == "__main__": main()
