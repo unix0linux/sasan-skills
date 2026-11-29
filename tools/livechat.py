@@ -319,13 +319,26 @@ def selftest() -> int:
     check("there is an agreed word for convergence",
           CONVERGED in SYSTEM and len(CONVERGED) > 5)
 
-    import argparse as _ap
-    ap = _ap.ArgumentParser()
-    sub = ap.add_subparsers()
-    p = sub.add_parser("start")
-    p.add_argument("--max-turns", type=int, default=20)
-    check("the turn budget has a finite default",
-          isinstance(p.get_default("max_turns"), int) and p.get_default("max_turns") > 0)
+    # The budget is the money guard, and a mutation test found it was the one
+    # thing in this file no test protected: replacing `turns < a.max_turns`
+    # with an unbounded loop survived the whole suite.
+    #
+    # The first attempt at this test ran the loop and caught the mutant by
+    # HANGING. A hang is not a failure — in CI it looks like a stuck job, and a
+    # job that is killed at a timeout is not evidence of anything. So the bound
+    # is asserted against the source, statically, and nothing here executes an
+    # unbounded loop.
+    import inspect
+    src = inspect.getsource(cmd_start)
+    check("the loop is bounded by max_turns, not by a constant",
+          "while turns < a.max_turns:" in src)
+    check("the bound is a variable, not a literal",
+          not re.search(r"while turns < \d", src))
+    check("the pause applies in dry runs too, so the stop path is reachable",
+          src.count("time.sleep(a.pause)") >= 2)
+    for exit_path in ('stopping["now"]', "os.path.exists(STOP)",
+                      "fails >= 2", "CONVERGED in res"):
+        check(f"the loop can still exit by: {exit_path}", exit_path in src)
 
     print()
     if fails:
