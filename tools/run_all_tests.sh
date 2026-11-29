@@ -48,6 +48,8 @@ run "team generator"               $PY -I tools/teamgen.py --selftest
 run "skills in this repository"    $PY -I tools/skillcheck.py skills
 run "organ coverage"               $PY -I tools/organ_audit.py .
 run "desktop data layer"             $PY -I tools/zalos/deskdata.py --selftest
+run "desktop seed (known mission)"   $PY -I tools/zalos/deskseed.py --selftest
+run "desktop render marker"          $PY -I tools/zalos/deskmarker.py --selftest
 run "every file compiles"            $PY -I tools/compilecheck.py .
 run "compile check can fail"         $PY -I tools/compilecheck.py --selftest
 run "project inventory"            $PY -I tools/inventory.py .
