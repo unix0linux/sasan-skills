@@ -71,8 +71,8 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | `tools/liveiso/` | That a live ISO actually boots — four tiers, up to a Knoppix-style Debian root with LUKS persistence verified across a reboot |
 | `tools/zalmsg.py` · `tools/orchestra.py` | Legacy message dialect and task-graph governance — 22 tests |
 | `tools/bench.py` | Whether a change actually improved anything — 12 tests |
-| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 24 suites, one command |
-| `zalos/zalcore.py` | ZAL-CORE: boots to the operator interface, reports only organs that exist — 9/9 verified |
+| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 27 suites, one command |
+| `tools/zalos/zalcore.py` | ZAL-CORE: boots to the operator interface, reports only organs that exist — 11/11 verified |
 | `tools/kaveh.py` | Structural analysis of a binary — format, ELF layout, real dependencies, entropy, 12 tests against readelf and ldd |
 | `tools/inventory.py` | Which components are implemented and which are only designed — the honest ratio |
 | `tools/organ_audit.py` | Which cognitive organs the skills cover |
@@ -138,6 +138,15 @@ sasan-skills/
 │   └── marketplace.json
 ├── skills/
 │   └── <skill-name>/SKILL.md
+├── tools/                      # every runnable tool and its tests
+│   ├── run_all_tests.sh        # ZAL-TEST-SUITE: one command, 25 suites
+│   ├── zalos/                  # ZAL-CORE, mission runtime, ANUSHE ledger
+│   ├── javidan/ · bench/ · autogenesis/ · kaveh_t/ · watch/ · liveiso/
+│   └── <tool>.py
+├── docs/                       # the guide, in ten languages
+├── reports/                    # dated council and review reports
+├── assets/
+├── CHANGELOG.md · PROFILE.md · SECURITY-MANIFEST.md
 ├── LICENSE
 └── README.md
 ```

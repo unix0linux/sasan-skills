@@ -11,8 +11,10 @@ step as an ASHA message in ANUSHE. It never claims an organ it does not have.
 import argparse, json, os, shutil, subprocess, sys, uuid
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-TOOLS = [HERE.parent / "tools", Path("/opt/zal/tools"), HERE / "tools"]
+HERE = Path(__file__).resolve().parent          # tools/zalos/ in the repository
+# organ paths below are relative to the tool root: tools/ beside this file in the
+# repository, or /opt/zal/tools in the live image where zalcore.py is copied flat.
+TOOLS = [HERE.parent, Path("/opt/zal/tools"), HERE / "tools"]
 def tool(name):
     for t in TOOLS:
         p = t / name

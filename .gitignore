@@ -2,3 +2,7 @@
 # database is the only week-to-week memory. Only its journals are ignored.
 tools/watch/watch.db-wal
 tools/watch/watch.db-shm
+
+# compiled python: 13 .pyc files were tracked until 2026-11-29
+__pycache__/
+*.pyc

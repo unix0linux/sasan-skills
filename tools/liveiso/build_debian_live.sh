@@ -334,7 +334,7 @@ if [ "$PROFILE" = zalos ]; then
   REPO="${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}"
   mkdir -p "$ROOTFS/opt/zal" "$ROOTFS/var/lib/zal"
   cp -a "$REPO/tools" "$ROOTFS/opt/zal/" 2>/dev/null || true
-  cp -a "$REPO/zalos/zalcore.py" "$ROOTFS/opt/zal/" 2>/dev/null || true
+  cp -a "$REPO/tools/zalos/zalcore.py" "$ROOTFS/opt/zal/" 2>/dev/null || true
   cp -a "$REPO/skills" "$ROOTFS/opt/zal/" 2>/dev/null || true
   cp -a "$REPO/SECURITY-MANIFEST.md" "$REPO/README.md" "$ROOTFS/opt/zal/" 2>/dev/null || true
   printf '#!/bin/sh\nexec python3 /opt/zal/zalcore.py "$@"\n' > "$ROOTFS/usr/local/bin/zal"

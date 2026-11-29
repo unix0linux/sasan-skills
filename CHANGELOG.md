@@ -70,7 +70,7 @@ Sixteen skills were documentation with no runnable backing. All sixteen now ship
 | skill-forge | `skillcheck.py` | 7/7 rules; the repo passes with 0 fatal issues |
 | computational-discovery-lab | `matcheck.py` | 10/10 values from first principles |
 | deep-web-research, zal-bios | `srcsearch.py` | 7/7 against live endpoints, 5 of 6 sources answered |
-| superforecasting | `zalos/ledger.py` | 18 tests, Brier and calibration |
+| superforecasting | `tools/zalos/ledger.py` | 18 tests, Brier and calibration |
 | agent-company, autonomous-agent-swarm | `teamgen.py` | 11/11, validated through `orchestra.py` |
 
 **Defects the tools found in their own authors' work**, each fixed:
@@ -83,7 +83,7 @@ Sixteen skills were documentation with no runnable backing. All sixteen now ship
 
 ## 3.0.0 (2026-11-29) — ZAL OS 1.0-alpha boots
 - **`PROFILE=zalos` builds a bootable image that reaches the operator interface**, not a login prompt. Verified 9/9 in QEMU: hybrid BIOS+UEFI, squashfs+overlay root, ZAL-CORE status on the console, **11/11 organs active**, and the question the specification asks for — «چه چیزی می‌خواهید خلق شود؟».
-- Added `zalos/zalcore.py` (ZAL-CORE): the operator interface and mission router. It reports only the organs whose tools are actually installed, each with its evidence, and prints ABSENT for the rest. A path typo was caught by exactly this during the build.
+- Added `tools/zalos/zalcore.py` (ZAL-CORE): the operator interface and mission router. It reports only the organs whose tools are actually installed, each with its evidence, and prints ABSENT for the rest. A path typo was caught by exactly this during the build.
 - Added `tools/run_all_tests.sh` (ZAL-TEST-SUITE): one command, **11 suites, 11 passing**.
 - Added `SECURITY-MANIFEST.md`: fifteen limits enforced in code with their tests, the limits that depend on the operator, what is deliberately absent, and the known weaknesses — including the ones that do not work.
 - Added `--mode zalos` to the image verifier.
