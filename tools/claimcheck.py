@@ -128,31 +128,85 @@ def check_endpoints() -> dict:
             "ok": ok, "detail": detail}
 
 
-# --- check 2: every published suite count --------------------------------
+# --- check 2: every published suite count, found rather than enumerated -------
+# The old version listed three phrasings and matched none of the three stale
+# sites: "25 test suites" in README.md:11, "25 suites" in README.md:142 and
+# "۲۴ مجموعه‌ی آزمون" in PROFILE.md:16, the last written in Persian-Indic
+# digits. A checker that enumerates phrasings can only find the drift its
+# author already thought of. This one scans for any number next to a
+# suite-word, in either language, so a new phrasing fails by default.
+
+SUITE_FILES = ("README.md", "PROFILE.md", ".claude-plugin/plugin.json",
+               ".claude-plugin/marketplace.json")
+SUITE_GLOBS = ("skills/*/SKILL.md", "docs/*.md")
+
+FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+NUMBER_WORDS = {
+    "twenty": 20, "twenty-one": 21, "twenty-two": 22, "twenty-three": 23,
+    "twenty-four": 24, "twenty-five": 25, "twenty-six": 26, "twenty-seven": 27,
+    "twenty-eight": 28, "twenty-nine": 29, "thirty": 30, "thirty-one": 31,
+    "thirty-two": 32, "thirty-three": 33, "thirty-four": 34, "thirty-five": 35,
+}
+
+# A number, then at most four words, then a suite-word. English and Persian.
+# \u06f0-\u06f9 and \u0660-\u0669 are the Persian and Arabic-Indic digits.
+_EN_NUM = r"(?P<n>\d+|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + r")"
+SUITE_EN = re.compile(
+    _EN_NUM + r"\s+(?:\w+[\s-]+){0,3}?(?:runnable\s+)?(?:test\s+)?suites?\b",
+    re.I)
+SUITE_FA = re.compile(
+    r"(?P<n>[\d\u06f0-\u06f9\u0660-\u0669]+)\s+"
+    r"(?:\S+\s+){0,3}?مجموعه(?:\u200c?\u06cc)?\s+آزمون")
+
+# A line may opt out, but only in writing. Silence is never an exemption.
+EXEMPT = "claimcheck:historical"
+
+
+def _value(tok: str) -> int | None:
+    t = tok.strip().translate(FA_DIGITS)
+    if t.isdigit():
+        return int(t)
+    return NUMBER_WORDS.get(tok.strip().lower())
+
+
+def suite_claims() -> list[tuple[str, int, str, int]]:
+    """Every (file, line number, text, number) that claims a suite count."""
+    import glob
+    paths = list(SUITE_FILES)
+    for g in SUITE_GLOBS:
+        paths += [os.path.relpath(x, ROOT) for x in sorted(glob.glob(os.path.join(ROOT, g)))]
+    found = []
+    for rel in paths:
+        full = os.path.join(ROOT, rel)
+        if not os.path.exists(full):
+            continue
+        with open(full, encoding="utf-8") as fh:
+            for i, line in enumerate(fh, 1):
+                if EXEMPT in line:
+                    continue
+                for rx in (SUITE_EN, SUITE_FA):
+                    for m in rx.finditer(line):
+                        v = _value(m.group("n"))
+                        if v is not None:
+                            found.append((rel, i, m.group(0).strip(), v))
+    return found
+
+
 def check_counts() -> dict:
     runner = read("tools/run_all_tests.sh")
     real = len(re.findall(r"^run\s+\"", runner, re.M))
-    sites = [
-        ("README.md", r"ZAL-TEST-SUITE:\s*(\d+)\s*suites"),
-        ("skills/zal-os/SKILL.md", r"ZAL-TEST-SUITE,\s*(\d+)\s*suites"),
-        # PROFILE.md is pasted by hand into the owner's GitHub profile repo,
-        # so a stale number here is published somewhere this repo cannot reach.
-        ("PROFILE.md", r"\*\*(\d+)\s+runnable test suites\*\*"),
-    ]
-    bad = []
-    for rel, pat in sites:
-        for found in re.findall(pat, read(rel)):
-            if int(found) != real:
-                bad.append(f"{rel} says {found}")
-    words = {"twenty-four": 24, "twenty-five": 25, "twenty-six": 26,
-             "twenty-seven": 27, "twenty-eight": 28, "twenty-nine": 29, "thirty": 30}
-    for rel in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"):
-        for w, n in words.items():
-            if re.search(w + r"\s+runnable\s+test\s+suites", read(rel), re.I) and n != real:
-                bad.append(f"{rel} says {w}")
-    return {"name": f"published suite count vs the {real} in run_all_tests.sh",
+    claims = suite_claims()
+    bad = [f"{rel}:{ln} says {val} ({txt!r})"
+           for rel, ln, txt, val in claims if val != real]
+    name = f"published suite count vs the {real} in run_all_tests.sh"
+    if not claims:
+        return {"name": name, "ok": False,
+                "detail": "found no suite-count claim anywhere, which means the "
+                          "scan is broken rather than that the repo is clean"}
+    return {"name": f"{name} ({len(claims)} claims found)",
             "ok": not bad,
-            "detail": "matches everywhere" if not bad else "; ".join(bad)}
+            "detail": "every claim matches" if not bad else "; ".join(bad)}
 
 
 # --- check 3: organ count claimed in prose vs what the tool reports -----------

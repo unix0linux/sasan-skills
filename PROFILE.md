@@ -11,9 +11,9 @@
 I build agent skills that are measured, not asserted.
 اسکیل‌هایی می‌سازم که سنجیده می‌شوند، نه ادعا.
 
-**[MIRAS · میراث](https://github.com/unix0linux/sasan-skills)** — 26 expert agent skills for Claude, organised around one core and backed by **29 runnable test suites**. Every claim in the collection has to survive a check that someone else can run.
+**[MIRAS · میراث](https://github.com/unix0linux/sasan-skills)** — 26 expert agent skills for Claude, organised around one core and backed by **30 runnable test suites**. Every claim in the collection has to survive a check that someone else can run.
 
-۲۶ اسکیل تخصصی حول یک هسته‌ی واحد، با ۲۴ مجموعه‌ی آزمون اجراشدنی. هیچ ادعایی نمی‌مانَد مگر از آزمونی بگذرد که دیگری هم بتواند اجرایش کند.
+۲۶ اسکیل تخصصی حول یک هسته‌ی واحد، با ۳۰ مجموعه‌ی آزمون اجراشدنی. هیچ ادعایی نمی‌مانَد مگر از آزمونی بگذرد که دیگری هم بتواند اجرایش کند.
 
 | | |
 |---|---|
