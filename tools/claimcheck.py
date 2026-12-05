@@ -79,17 +79,32 @@ ALIASES = {
 
 
 def check_endpoints() -> dict:
-    rc, out = run(["tools/libcheck.py"])
-    if rc == 124 or not out.strip():
-        return {"name": "library endpoints: documented set vs a live run",
-                "skipped": f"libcheck.py did not complete ({out[:80]})"}
-    actual = set()
-    for line in out.splitlines():
-        if "|" not in line:
-            continue
-        cells = [c.strip() for c in line.split("|")]
-        if len(cells) >= 4 and cells[3].startswith("PASS"):
-            actual.add(ALIASES.get(cells[0].lower(), cells[0].lower()))
+    """The skill's endpoint lists against the endpoints libcheck.py CALLS.
+
+    This used to compare the skill's "stable" list against a LIVE run, and a
+    2026-12-05 measurement showed why that cannot be a gate: over 14 runs on
+    one day Crossref returned 429 twice and two endpoints failed 6 of 6.
+    Membership is the network's, not the repository's. That commit rewrote
+    the skill as variance and dropped the "**Stable ...**" header, and from
+    then on this check found nothing to read and reported SKIP, silently,
+    while the skill still said "claimcheck enforces this".
+
+    What CAN be checked deterministically, offline, in milliseconds: that the
+    two lists the skill publishes name exactly the endpoints the tool calls,
+    no more and no fewer, and that the counts in its header match the lists.
+    A skill that no longer carries the lists fails; it is not a precondition.
+    """
+    label = "library endpoints: the skill's lists vs what libcheck.py calls"
+    import ast
+    try:
+        tree = ast.parse(read("tools/libcheck.py"))
+        table = next(n.value for n in ast.walk(tree) if isinstance(n, ast.Assign)
+                     and any(getattr(t, "id", "") == "ENDPOINTS" for t in n.targets))
+        called = {ALIASES.get(e.elts[0].value.lower(), e.elts[0].value.lower())
+                  for e in table.elts}
+    except (OSError, SyntaxError, StopIteration, AttributeError) as e:
+        return {"name": label, "ok": False,
+                "detail": f"could not read ENDPOINTS from tools/libcheck.py: {e}"}
 
     body = read("skills/sasan-world-libraries/SKILL.md")
 
@@ -105,27 +120,36 @@ def check_endpoints() -> dict:
                 out.add(ALIASES.get(n, n))
         return out
 
-    head = re.search(r"\*\*Stable[^(]*\((?P<n>\d+)/(?P<total>\d+)\):\*\*", body)
-    claimed = names(r"\*\*Stable[^:]*:\*\*(?P<list>.+?)\n")
-    # An endpoint may only be excused from the comparison if the skill itself
-    # declares it unstable. That declaration is the claim being checked.
-    volatile = names(r"\*\*Intermittent[^:]*:\*\*(?P<list>.+?)\n") or set()
-    if not claimed or not head:
-        return {"name": "library endpoints: documented set vs a live run",
-                "skipped": "no '**Stable ... (n/total):**' list found in the skill"}
-
-    label = "library endpoints: stable set vs a live run"
-    if len(claimed) != int(head.group("n")):
+    head = re.search(r"\*\*Mostly reliable[^(]*\((?P<n>\d+)/(?P<total>\d+)\)", body)
+    reliable = names(r"(?m)The list:\s*(?P<list>.+)$")
+    volatile = names(r"\*\*Intermittent[^:]*:\*\*(?P<list>.+?)\n")
+    missing = [what for what, got in (("the '**Mostly reliable ... (n/total)' header", head),
+                                      ("the 'The list:' line", reliable),
+                                      ("the '**Intermittent ...:**' line", volatile))
+               if not got]
+    if missing:
         return {"name": label, "ok": False,
-                "detail": f"the header says {head.group('n')} stable endpoints "
-                          f"but the list names {len(claimed)}"}
-    if len(claimed) + len(volatile) != int(head.group("total")):
+                "detail": "the skill no longer carries " + ", ".join(missing)
+                          + "; it still says claimcheck checks them"}
+    if reliable & volatile:
         return {"name": label, "ok": False,
-                "detail": f"stable {len(claimed)} + intermittent {len(volatile)} "
-                          f"does not reach the stated total of {head.group('total')}"}
-    ok, detail = compare_sets(claimed, actual - volatile)
-    return {"name": f"{label} ({len(volatile)} excused as intermittent)",
-            "ok": ok, "detail": detail}
+                "detail": "named as both reliable and intermittent: "
+                          + ", ".join(sorted(reliable & volatile))}
+    if len(reliable) != int(head.group("n")) or \
+            len(reliable) + len(volatile) != int(head.group("total")):
+        return {"name": label, "ok": False,
+                "detail": f"the header says {head.group('n')}/{head.group('total')}; "
+                          f"the lists name {len(reliable)} reliable and "
+                          f"{len(volatile)} intermittent"}
+    named = reliable | volatile
+    parts = []
+    if named - called:
+        parts.append("named in the skill, never called: " + ", ".join(sorted(named - called)))
+    if called - named:
+        parts.append("called by libcheck, never named: " + ", ".join(sorted(called - named)))
+    return {"name": f"{label} ({len(called)} called)", "ok": not parts,
+            "detail": "; ".join(parts) or f"{len(named)} named, {len(called)} called, "
+                                           "the same set"}
 
 
 # --- check 2: every published suite count, found rather than enumerated -------
@@ -277,8 +301,17 @@ def check_organs() -> dict:
     rc, out = run(["tools/zalos/zalcore.py", "--status"], timeout=120)
     m = re.search(r"(\d+)\s*/\s*(\d+)\s+organs active", out)
     if not m:
-        return {"name": "organ count: README vs zalcore.py",
-                "skipped": f"zalcore.py printed no organ total (rc={rc})"}
+        # A SKIP is an unmet precondition, which the tool says with 77. A tool
+        # that crashed has said nothing of the kind. This was a SKIP for every
+        # rc, and zalcore --status died with PermissionError on any machine
+        # without root, so the organ count went unchecked on every laptop.
+        if rc == 77:
+            return {"name": "organ count: README vs zalcore.py",
+                    "skipped": "zalcore.py --status reported SKIP (77)"}
+        last = (out.strip().splitlines() or ["no output"])[-1][:120]
+        return {"name": "organ count: README vs zalcore.py", "ok": False,
+                "detail": f"zalcore.py --status printed no organ total "
+                          f"(rc={rc}): {last}"}
     real = f"{m.group(1)}/{m.group(2)}"
     bad = [f"README.md says {c}" for c in
            re.findall(r"organs that exist\s*—\s*(\d+/\d+)\s*verified", read("README.md"))

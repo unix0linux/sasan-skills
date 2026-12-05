@@ -149,6 +149,30 @@ MUTATIONS = [
      "tools/kaveh.py",
      '(b"\\x7fELF", "ELF"', '(b"\\x7fELX", "ELF"',
      ["tools/kaveh_t/test_kaveh.py"]),
+    # Two checks that reported SKIP, silently, for a defect rather than for a
+    # missing precondition. Found on the first run with every package present.
+    ("a status tool that crashes reads as a skip again",
+     "tools/claimcheck.py",
+     "        if rc == 77:\n            return {\"name\": \"organ count: README vs zalcore.py\",",
+     "        if True:\n            return {\"name\": \"organ count: README vs zalcore.py\",",
+     ["tools/claimcheck/test_claimcheck.py"]),
+    # Caught where the suite runs without root, which is CI and every laptop;
+    # as root the directory can be created, which is how this hid.
+    ("zalcore --status needs root to write before it reads again",
+     "tools/zalos/zalcore.py",
+     "    if a.status: return 0 if status()[0] else 1\n    os.makedirs(STATE, exist_ok=True)",
+     "    os.makedirs(\"/var/lib/zal\", exist_ok=True)\n"
+     "    if a.status: return 0 if status()[0] else 1",
+     ["tools/claimcheck/test_claimcheck.py"]),
+    ("a skill without its endpoint lists is skipped instead of failed again",
+     "tools/claimcheck.py",
+     "    if missing:\n        return {\"name\": label, \"ok\": False,",
+     "    if missing:\n        return {\"name\": label, \"skipped\": \"no list\",",
+     ["tools/claimcheck/test_claimcheck.py"]),
+    ("the endpoint lists are no longer compared with what libcheck calls",
+     "tools/claimcheck.py",
+     "\"ok\": not parts,", "\"ok\": True,",
+     ["tools/claimcheck/test_claimcheck.py"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",
