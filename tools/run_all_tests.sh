@@ -17,6 +17,7 @@ run() {
 echo "ZAL-TEST-SUITE"
 echo "------------------------------------------"
 run "environment (awaken_check)"   $PY -I tools/awaken_check.py
+run "failure exits are real"         $PY -I tools/exitcheck.py
 run "published figures (space)"    $PY -I tools/space_check.py
 run "topic matching"               $PY -I tools/topicmatch.py --selftest
 run "ASHA protocol"                $PY -I tools/asha.py --selftest
