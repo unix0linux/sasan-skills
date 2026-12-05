@@ -70,6 +70,7 @@ run "desktop seed (known mission)"   $PY -I tools/zalos/deskseed.py --selftest
 run "desktop render marker"          $PY -I tools/zalos/deskmarker.py --selftest
 run "desk image wiring"              $PY -I tools/liveiso/deskwiring.py --selftest
 run "the test runner itself"         $PY -I tools/runnercheck.py --selftest
+run "the mutation harness itself"    $PY -I tools/mutate.py --selftest
 run "desk application"               $PY -I desk/zaldesk.py --selftest
 run "every file compiles"            $PY -I tools/compilecheck.py .
 run "compile check can fail"         $PY -I tools/compilecheck.py --selftest

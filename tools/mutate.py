@@ -22,6 +22,7 @@ command was broken all along would look perfect.
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -142,6 +143,20 @@ MUTATIONS = [
 
     # Routing read a quoted string as the operation requested, and spent the
     # allowance translating the word "delete".
+    # This harness, judging itself. Both halves of the old rule: any non-zero
+    # exit was "caught", and a mutant was never checked to parse.
+    ("a mutant that crashes or skips is counted as caught again",
+     "tools/mutate.py",
+     "def _verdict(r):\n    if r.returncode == 0:",
+     "def _verdict(r):\n    return \"caught\" if r.returncode else \"SURVIVED\"\n"
+     "    if r.returncode == 0:",
+     ["tools/mutate.py", "--selftest"]),
+    ("a mutant that does not parse is run as if it tested something again",
+     "tools/mutate.py",
+     "    if not meant_not_to_parse and not _parses(path, mutated):\n"
+     "        return \"INVALID\"",
+     "    if False:\n        return \"INVALID\"",
+     ["tools/mutate.py", "--selftest"]),
     # Seven formats and paths a 2026-12-05 review found reported CLEAN, each
     # holding a quantum-vulnerable key, each now a mutation.
     ("the scanner cannot read ssh-keygen's default key format again",
@@ -259,6 +274,68 @@ def run(cmd, cwd):
                           timeout=1800)
 
 
+# The one mutation whose purpose IS a file that does not parse: it checks
+# that compilecheck reports it. Every other unparseable mutant tests nothing.
+MEANT_NOT_TO_PARSE = {"a file that does not parse is not reported"}
+
+# An uncaught exception ends stderr with "SomeError: message". A unittest
+# failure prints tracebacks too, but ends with its own summary, so the
+# summary is what separates "the test noticed" from "the program died".
+_UNCAUGHT = re.compile(r"(?m)^[A-Za-z_][\w.]*(?:Error|Exception)\b.*\Z")
+_UNITTEST_SUMMARY = re.compile(r"(?m)^FAILED \((?:failures|errors)=")
+
+
+def _parses(path, text):
+    if path.endswith(".py"):
+        try:
+            compile(text, path, "exec")
+            return True
+        except SyntaxError:
+            return False
+    if path.endswith(".sh"):
+        return subprocess.run(["sh", "-n"], input=text, capture_output=True,
+                              text=True, timeout=60).returncode == 0
+    return True
+
+
+def _verdict(r):
+    if r.returncode == 0:
+        return "SURVIVED"
+    if r.returncode == 77:
+        return "SKIPPED"          # an unmet precondition noticed nothing
+    err = (r.stderr or "").rstrip()
+    if ("Traceback (most recent call last):" in err and _UNCAUGHT.search(err)
+            and not _UNITTEST_SUMMARY.search(err)):
+        return "CRASHED"          # the program died; no test said anything
+    return "caught"
+
+
+def _judge(label, path, old, new, cmd, tree, meant_not_to_parse=False):
+    """Apply one mutation in `tree`, run `cmd`, restore, and say what happened.
+
+    Five verdicts, because the old two -- non-zero is caught, zero survived --
+    had fewer states than the outcome. Only "caught" is a pass.
+    """
+    full = os.path.join(tree, path)
+    original = open(full, encoding="utf-8").read()
+    if old not in original:
+        return "STALE"
+    if original.count(old) != 1:
+        # replace(old, new, 1) edits the FIRST occurrence, which need not be
+        # the code meant. Found the hard way: a mutation of this very file
+        # edited its own entry in MUTATIONS, two screens above the function
+        # it named, and "survived" having changed nothing that runs.
+        return "AMBIGUOUS"
+    mutated = original.replace(old, new, 1)
+    if not meant_not_to_parse and not _parses(path, mutated):
+        return "INVALID"
+    open(full, "w", encoding="utf-8").write(mutated)
+    try:
+        return _verdict(run(cmd, tree))
+    finally:
+        open(full, "w", encoding="utf-8").write(original)
+
+
 def check(only=None) -> int:
     work = tempfile.mkdtemp(prefix="mutate-")
     tree = os.path.join(work, "tree")
@@ -292,39 +369,100 @@ def check(only=None) -> int:
         if only and only not in label:
             continue
         n += 1
-        full = os.path.join(tree, path)
-        original = open(full, encoding="utf-8").read()
-        if old not in original:
-            print(f"  STALE   {label}")
-            print(f"          the text this mutation edits is gone from {path};")
-            print(f"          the defect may be fixed differently now — update me")
+        v = _judge(label, path, old, new, cmd, tree,
+                   meant_not_to_parse=label in MEANT_NOT_TO_PARSE)
+        print(f"  {v:8s} {label}")
+        if v != "caught":
             survivors.append(label)
-            continue
-        open(full, "w", encoding="utf-8").write(original.replace(old, new, 1))
-        try:
-            r = run(cmd, tree)
-            caught = r.returncode != 0
-            print(f"  {'caught ' if caught else 'SURVIVED'} {label}")
-            if not caught:
-                print(f"          `{' '.join(cmd)}` still exits 0 with this edit in place")
-                survivors.append(label)
-        finally:
-            open(full, "w", encoding="utf-8").write(original)
+            print("          " + WHY[v].format(path=path, cmd=" ".join(cmd)))
 
     print()
     print(f"{n - len(survivors)}/{n} mutations caught")
     if survivors:
-        print("\nA surviving mutation is a hole in the suite, not a passing build.")
+        print("\nOnly \"caught\" is a pass. A survivor is a hole in the suite; an "
+              "invalid, crashed or skipped mutant is a hole in this list.")
         return 1
     return 0
 
 
+WHY = {
+    "STALE": "the text this mutation edits is gone from {path}; the defect may "
+             "be fixed differently now -- update me",
+    "SURVIVED": "`{cmd}` still exits 0 with this edit in place",
+    "INVALID": "the edited {path} does not parse, so the run tests nothing "
+               "but the parser -- fix the mutation",
+    "CRASHED": "`{cmd}` died with an uncaught exception; no check said FAIL, "
+               "so this is not evidence the suite noticed anything",
+    "SKIPPED": "`{cmd}` exited 77 (SKIP): a precondition is missing here, and "
+               "an unrun check caught nothing",
+    "AMBIGUOUS": "the text this mutation edits occurs more than once in {path}; "
+                 "make it unique so the edit lands where it is meant",
+}
+
+
+def selftest() -> int:
+    """The harness judged, on a toy tree where every verdict is known.
+
+    Written because the harness counted ANY non-zero exit as caught: a
+    mutation that only broke the file's syntax was reported "1/1 mutations
+    caught", the seventh class -- the right verdict from the wrong cause -- in
+    the one tool this project uses to prove its tests can fail.
+    """
+    ok = []
+
+    def check(name, cond):
+        ok.append(bool(cond)); print(f"  {'PASS' if cond else 'FAIL'}  {name}")
+
+    tree = tempfile.mkdtemp(prefix="mutate-selftest-")
+    os.makedirs(os.path.join(tree, "tools"))
+    with open(os.path.join(tree, "tools", "toy.py"), "w") as fh:
+        fh.write("import sys\n"
+                 "def double(x):\n    return x * 2\n"
+                 "if __name__ == '__main__':\n"
+                 "    good = double(2) == 4\n"
+                 "    print('PASS' if good else 'FAIL  double(2)')\n"
+                 "    sys.exit(0 if good else 1)\n")
+    with open(os.path.join(tree, "tools", "test_toy.py"), "w") as fh:
+        fh.write("import sys, unittest\nsys.path.insert(0, 'tools')\n"
+                 "import toy\n"
+                 "class T(unittest.TestCase):\n"
+                 "    def test_double(self):\n        self.assertEqual(toy.double(3), 6)\n"
+                 "unittest.main()\n")
+    toy, ut = ["tools/toy.py"], ["tools/test_toy.py"]
+    cases = [
+        ("the behaviour changes and the tool says FAIL", "x * 2", "x * 3", toy, "caught"),
+        ("a unittest assertion fails, with its traceback", "x * 2", "x * 3", ut, "caught"),
+        ("nothing observable changes", "print('PASS' if good else 'FAIL  double(2)')",
+         "print('PASS')", toy, "SURVIVED"),
+        ("the mutation breaks the file's syntax", "x * 2", "x * (", toy, "INVALID"),
+        ("the mutation makes the tool crash on import", "import sys\n",
+         "import sys\nimport no_such_module_anywhere\n", toy, "CRASHED"),
+        ("the tool reports SKIP", "sys.exit(0 if good else 1)", "sys.exit(77)", toy, "SKIPPED"),
+        ("the edited text occurs twice, so which one changes is luck",
+         "good", "bad", toy, "AMBIGUOUS"),
+    ]
+    for name, old, new, cmd, want in cases:
+        got = _judge(name, "tools/toy.py", old, new, cmd, tree)
+        check(f"{name}: {want} (saw {got})", got == want)
+    # And the one mutation whose whole point is a file that does not parse:
+    # allowed through the syntax gate, judged on what the checker reports.
+    got = _judge("toy", "tools/toy.py", "x * 2", "x * (", ["tools/toy.py"], tree,
+                 meant_not_to_parse=True)
+    check(f"a mutation MEANT not to parse skips the gate (saw {got})", got != "INVALID")
+    shutil.rmtree(tree)
+    print(f"\n{sum(ok)}/{len(ok)} harness verdicts verified")
+    return 0 if all(ok) else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--only", help="run only mutations whose label contains this")
     a = ap.parse_args()
+    if a.selftest:
+        return selftest()
     if a.list:
         for label, path, _, _, cmd in MUTATIONS:
             print(f"{label}\n    {path}  ->  {' '.join(cmd)}")
