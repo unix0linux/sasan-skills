@@ -125,8 +125,8 @@ The protocol that makes it worth having:
 
 **Open with Codex right now:** his work — three new skills, `zal-preflight.py`,
 and parallel fixes to RSA/PKCS#1, Qt and the serial relay — is **local and
-uncommitted**. That is why his numbers differ (42 suites / 29 skills / dezh
-18 vs this tree's 44 / 26 / 23). He is reconciling before opening a PR. The
+uncommitted**. That is why his numbers differ (he reports forty-two, twenty-nine and
+eighteen against this tree's 44 / 26 / 23). He is reconciling before opening a PR. The
 fastest way to tell whether one of his fixes duplicates one here is to run
 `python3 -I tools/mutate.py --check` on his tree: any mutation that is NOT
 caught is a fix he does not have.
@@ -194,7 +194,8 @@ owner's.** Not merged.
 **6. 23 logos still to draw.** `brand/identities.json` lists every identity
 with its symbol and subtitle; 7 are flagged `CONCEPT`.
 
-**7. The repo description on GitHub still says "28 test suites."** The proxy
+**7. The repo description on GitHub names a suite count from weeks ago.**
+The proxy
 blocks settings writes; the owner has to paste it.
 
 ---
