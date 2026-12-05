@@ -409,28 +409,74 @@ done
 # the CD and disk drivers, loop, squashfs, isofs and overlay. Ubuntu builds most
 # of these in; Debian ships them as modules, which is why a kernel swap breaks
 # medium discovery with a bare "no live medium found".
-for m in cdrom sr_mod sd_mod libata ata_piix ata_generic ahci virtio virtio_ring \
-         virtio_pci virtio_blk virtio_scsi scsi_mod loop squashfs isofs overlay \
-         usb-common usbcore ehci-hcd ehci-pci xhci-hcd xhci-pci usb-storage; do
-  f="$(find "$MODSRC" -name "$m.ko*" 2>/dev/null | head -1)" || true
-  [ -n "${f:-}" ] || continue
-  # Ubuntu ships .ko.zst, Debian ships .ko.xz, and busybox insmod reads neither.
-  case "$f" in
-    *.zst) zstd -dqf "$f" -o "$IR/lib/modules/$m.ko" ;;
-    *.xz)  xz -dc "$f" > "$IR/lib/modules/$m.ko" ;;
-    *.gz)  gzip -dc "$f" > "$IR/lib/modules/$m.ko" ;;
-    *.ko)  cp "$f" "$IR/lib/modules/$m.ko" ;;
-  esac
-done
+#
+# A flat list of module NAMES is not enough. Every one of these modules has
+# dependencies of its own, and busybox insmod does not resolve them: it loads a
+# single .ko and nothing more. The SCSI stack is the trap -- sr_mod, scsi_mod,
+# libata and sd_mod all depend on scsi_common, so if scsi_common is not carried
+# and loaded first, scsi_mod fails to insmod, no SCSI/ATA disk or CD device ever
+# appears, and the init reports "no live medium found" even though the CD driver
+# itself was present. So the wanted set below is only the LEAVES; the full
+# dependency closure, and the order it must load in, is resolved from the live
+# root's own modules.dep with modprobe --show-depends, which is exactly what the
+# running system would do. This also fixes load ORDER generally, not just this
+# one missing module.
+WANT="cdrom sr_mod sd_mod libata ata_piix ata_generic ahci \
+      virtio_blk virtio_scsi scsi_mod \
+      usb-common usbcore ehci-hcd ehci-pci xhci-hcd xhci-pci usb-storage \
+      loop squashfs isofs overlay"
+# MODROOT is the directory such that $MODROOT/lib/modules/$KVER == $MODSRC, so
+# modprobe reads the live root's module tree rather than the host's.
+MODROOT="${MODSRC%"/lib/modules/$KVER"}"; [ -n "$MODROOT" ] || MODROOT="/"
+: > "$IR/lib/modules/load-order"
+resolved="$W/modpaths"; : > "$resolved"
+if command -v modprobe >/dev/null && [ -f "$MODSRC/modules.dep" ]; then
+  for m in $WANT; do
+    modprobe -d "$MODROOT" -S "$KVER" -n --show-depends --ignore-install "$m" 2>/dev/null \
+      | awk '$1=="insmod"{print $2}' >> "$resolved" || true
+  done
+fi
+# install one .ko, decompressing whatever form the live root ships it in, and
+# record its name in load order (deps already come before dependents above)
+install_ko() {
+  f="$1"; [ -f "$f" ] || return 0
+  base="$(basename "$f")"; name="${base%%.ko*}"
+  out="$IR/lib/modules/$name.ko"
+  if [ ! -f "$out" ]; then
+    case "$f" in
+      *.zst) zstd -dqf "$f" -o "$out" ;;
+      *.xz)  xz -dc "$f" > "$out" ;;
+      *.gz)  gzip -dc "$f" > "$out" ;;
+      *.ko)  cp "$f" "$out" ;;
+      *) return 0 ;;
+    esac
+  fi
+  grep -qx "$name" "$IR/lib/modules/load-order" || echo "$name" >> "$IR/lib/modules/load-order"
+}
+if [ -s "$resolved" ]; then
+  while IFS= read -r f; do install_ko "$f"; done < "$resolved"
+  echo "[build] initramfs: $(wc -l < "$IR/lib/modules/load-order") modules (dependency closure resolved from the live root)"
+else
+  # Fallback: no modules.dep / no modprobe. Copy the flat set by name and let the
+  # init insmod in several passes so dependencies eventually resolve.
+  echo "[build] initramfs: modules.dep unavailable, carrying the flat module set"
+  for m in $WANT; do install_ko "$(find "$MODSRC" -name "$m.ko*" 2>/dev/null | head -1)"; done
+fi
 cat > "$IR/init" <<'INIT'
 #!/bin/busybox sh
 /bin/busybox --install -s /bin 2>/dev/null
 mount -t proc none /proc; mount -t sysfs none /sys; mount -t devtmpfs none /dev 2>/dev/null
-for m in scsi_mod sd_mod cdrom sr_mod libata ata_piix ata_generic ahci virtio virtio_ring \
-         virtio_pci virtio_blk virtio_scsi usb-common usbcore ehci-hcd ehci-pci \
-         xhci-hcd xhci-pci usb-storage loop squashfs isofs overlay; do
-  [ -f "/lib/modules/$m.ko" ] && insmod "/lib/modules/$m.ko" 2>/dev/null
-done
+if [ -f /lib/modules/load-order ]; then
+  # load in the dependency order the build resolved from the live root's modules.dep
+  while read -r m; do
+    [ -n "$m" ] && [ -f "/lib/modules/$m.ko" ] && insmod "/lib/modules/$m.ko" 2>/dev/null
+  done < /lib/modules/load-order
+else
+  # no manifest: insmod everything, several passes, so deps resolve regardless of order
+  for pass in 1 2 3 4; do
+    for m in /lib/modules/*.ko; do [ -f "$m" ] && insmod "$m" 2>/dev/null; done
+  done
+fi
 sleep 2
 echo "[live] looking for the live medium"
 DEV=""
