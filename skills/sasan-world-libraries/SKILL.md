@@ -55,7 +55,7 @@ For each item: title (original + transliteration), author, year, edition/transla
 ## Verified endpoints (re-derived on every run of `tools/libcheck.py`; the figures below are from 2026-11-29)
 `tools/libcheck.py` calls every endpoint below and asserts the response contains the expected field. Re-run it before relying on this list; an endpoint documented without a successful call is a claim, not a fact.
 
-**Stable — passed on every run of 2026-11-29 (11/15):** OpenAlex, Crossref, arXiv, Open Library, Internet Archive, HathiTrust Bib API, Wikidata SPARQL, Europeana, DOAJ, PubMed E-utilities, ClinicalTrials.gov v2.
+**Mostly reliable, as of 2026-11-29 (11/15) — and "passed on every run" was a promise a single bad minute breaks.** Re-measured over 14 runs on 2026-12-05: Crossref returned 429 twice, Open Library and Wikidata SPARQL each failed once. Membership moves; the total is what holds. Conversely two of the four below are not intermittent at all — Semantic Scholar and Gallica failed 6 of 6, which is a different thing from flaky and should not share a word with it. This is also why `claimcheck`'s endpoint check cannot be a gate: it correctly reports a membership change that is really the network's, not the repository's. The list: OpenAlex, Crossref, arXiv, Open Library, Internet Archive, HathiTrust Bib API, Wikidata SPARQL, Europeana, DOAJ, PubMed E-utilities, ClinicalTrials.gov v2.
 
 **Intermittent — do not promise these; they changed verdict between runs on the same day:** Gutendex, Library of Congress, Semantic Scholar, Gallica.
 

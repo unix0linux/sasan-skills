@@ -77,7 +77,11 @@ What appears on a real boot:
   >
 ```
 
-**`zalcore.py` reports what is actually installed, not what is described.** Every organ line carries its evidence — "15 protocol cases", "18 tests", "7/7 figures" — and an organ whose tool is missing prints ABSENT. A path typo was caught exactly this way during the build: JAVIDAN read ABSENT until the tool path was corrected, which is the behaviour this design exists for.
+**Graphical, and verified exactly as far as this says.** `PROFILE=desk` builds a 1996 MiB image with KDE Plasma, Firefox, LibreOffice Writer, Tor, the Debian kernel, 5612 modules and 1887 firmware blobs. It boots: `[live] medium: /dev/sr0`, `overlay root ready`, `systemd 257.13`, `Reached target graphical.target`, `ZALDESK-live login:`. It is **not** verified to render — nothing yet installs the desktop application, so `verify.py --mode desk` finds no frame marker. Reaching `graphical.target` is systemd's opinion that SDDM started, which is not a frame on a screen.
+
+The data layer behind that desktop is tested apart from any ISO: `tools/zalos/deskdata.py` (17/17), `deskseed.py` (15/15), `deskmarker.py` (12/12). The marker refuses an empty database, a missing one, a different mission, a wrong proposal count, and a mission the user stopped.
+
+**`zalcore.py` reports what is actually installed, not what is described.** Every organ line carries its evidence, derived at the moment it prints — "12 tests", "29 tests", or "run it yourself: python3 -I tools/libcheck.py (needs the network)" where only running it produces the number — and an organ whose tool is missing prints ABSENT. A path typo was caught exactly this way during the build: JAVIDAN read ABSENT until the tool path was corrected, which is the behaviour this design exists for.
 
 ```sh
 sudo PROFILE=zalos REPO=/path/to/repo tools/liveiso/build_debian_live.sh zalos.iso
@@ -87,4 +91,4 @@ zal --mission "goal"  # one non-interactive mission
 ./tools/run_all_tests.sh   # ZAL-TEST-SUITE, 39 suites
 ```
 
-**Against the full specification, this is an alpha and is labelled one.** Delivered: the build system, ASHA, SIMORGH, ANUSHE, JAVIDAN, FARSHGARD, DAD, KAVEH, the core interface, the test suite and the security manifest. Not delivered: ARM64 (untested, and not claimed), a graphical environment, Qubes-style per-agent isolation, NixOS-style declarative rebuild, and distributed continuity across servers. `tools/inventory.py` prints the current implemented-versus-described ratio on demand, so the gap is measurable rather than rhetorical.
+**Against the full specification, this is an alpha and is labelled one.** Delivered: the build system, ASHA, SIMORGH, ANUSHE, JAVIDAN, FARSHGARD, DAD, KAVEH, the core interface, the test suite and the security manifest. Not delivered: ARM64 (untested, and not claimed), Qubes-style per-agent isolation, NixOS-style declarative rebuild, and distributed continuity across servers. `tools/inventory.py` prints the current implemented-versus-described ratio on demand, so the gap is measurable rather than rhetorical.

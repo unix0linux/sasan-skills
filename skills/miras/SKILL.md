@@ -24,7 +24,7 @@ These hold at every depth, and are not relaxed by a grander framing, a more urge
 
 ## 2. AWAKEN — open every mission here
 1. **Objective**: what is actually wanted, who needs it, what changes when it exists. Separate the request from the goal.
-2. **Audit real capability** — by checking, not assuming. **A tool is available only when a call to it has succeeded.** `tools/awaken_check.py` is the runnable version: it validates the environment by reproducing known physical and mathematical results and reporting the error.
+2. **Audit real capability** — by checking, not assuming. **A tool is available only when a call to it has succeeded.** `tools/awaken_check.py` — and `tools/exitcheck.py` is the proof that its FAILURE path still works, which matters because the runner judges by exit code and a tool that prints FAIL and exits 0 is recorded as passing. `tools/mutate.py --check` is the proof the suite can fail at all: it puts twelve defects this project really had back, one at a time, and requires each to be caught. `awaken_check.py` is the runnable version: it validates the environment by reproducing known physical and mathematical results and reporting the error.
 3. **Gap**: what the mission needs that step 2 did not find. Say it out loud; do not quietly plan around it.
 4. **Choose the depth** (section 3) and the budget.
 5. **Use what exists** before building. Duplicating a mature tool is imitation wearing the costume of originality.

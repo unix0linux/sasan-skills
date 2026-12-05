@@ -235,7 +235,15 @@ tier 5 — a full `live-build` Debian 13 system that logs in and runs its payloa
 is still **not** proven: UEFI boot was confirmed only as a catalogue entry, never
 booted under OVMF; nothing was tested on physical hardware; `hostname=` on the kernel
 line had no effect while `username=` did, and that is undiagnosed; there is no
-graphical desktop and no signed Secure Boot chain. For persistence, point the overlay's
+signed Secure Boot chain. A graphical image now exists and is only partly
+verified: `PROFILE=desk` (`build_zal_desk.sh`, a thin wrapper over the same
+builder) produces a 1996 MiB ISO with KDE Plasma, Firefox, LibreOffice Writer,
+Tor, the Debian kernel and 1887 firmware blobs, and it boots — `[live] medium:
+/dev/sr0`, `overlay root ready`, `Reached target graphical.target`,
+`ZALDESK-live login:`. It is NOT verified to render a frame; nothing installs
+the desktop application yet, so `verify.py --mode desk` finds no marker.
+`tools/liveiso/DESK-SIZE.md` carries the measured package closure and the two
+size estimates that were wrong before it. For persistence, point the overlay's
 upper directory at a partition instead of tmpfs. For Secure Boot, sign the EFI binary
 with a key enrolled in the firmware. `verify.py --iso yourimage.iso` applies the same
 checks to any ISO, however it was built.

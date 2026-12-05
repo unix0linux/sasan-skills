@@ -56,6 +56,7 @@ One-paragraph purpose + "Reply in the user's language".
 Rules: self-contained (no hidden scripts or reference files unless the target is Claude Code only); specific over generic (exact commands, thresholds, standards); instructions in English for reliability, examples in the user's language where useful; verify every tool name, flag and URL by search before writing it; 2-8 KB per skill.
 
 ## Stage 5. Validate (run it, don't eyeball it)
+- `python3 -I tools/compilecheck.py .` — every Python file in the repository must PARSE, including the ones no suite invokes. This line exists because `tools/liveiso/verify.py` once shipped with a `SyntaxError` while the suite reported `32 passed, 0 failed`: it was excluded from the suite for needing QEMU and root, and a file that needs root to RUN still has to parse. Parsing needs nothing.
 Write and run a validator (Python + PyYAML) over `skills/*/SKILL.md`:
 - frontmatter parses as YAML: **always quote `description`** (a ": " inside an unquoted value breaks YAML and silently breaks installs);
 - `name` equals the folder name and matches `^[a-z0-9-]{1,64}$`;
