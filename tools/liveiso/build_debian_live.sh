@@ -355,7 +355,89 @@ fi
 
 
 # ---------- zalos profile: install ZAL-CORE and every organ into the image ----------
-if [ "$PROFILE" = zalos ]; then
+# `desk` is a SUPERSET of `zalos`: everything that profile installs, plus the
+# graphical session and the window. Written as `[ desk ] || [ zalos ]` below
+# rather than copied, so the two cannot drift.
+if [ "$PROFILE" = desk ]; then
+  echo "[build] installing the ZAL Desk application and its session"
+  REPO="${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}"
+  mkdir -p "$ROOTFS/opt/zal" "$ROOTFS/var/lib/zal"
+  cp -a "$REPO/tools" "$REPO/desk" "$ROOTFS/opt/zal/" 2>/dev/null || true
+
+  # A seeded mission, so the boot test has a KNOWN thing to find. Without it
+  # the window would render an empty database and deskmarker would refuse —
+  # correctly, and the run would prove nothing about rendering.
+  chroot "$ROOTFS" /usr/bin/python3 -c \
+    "import sys; sys.path.insert(0,'/opt/zal/tools/zalos'); import deskseed; \
+     print(deskseed.seed('/var/lib/zal/anushe.sqlite'))" 2>/dev/null \
+    || echo "[build] WARNING: could not seed the desktop database"
+
+  # Autologin, because a live image that stops at a password prompt cannot be
+  # verified by a machine and is useless to a person who just booted a CD.
+  id -u zal >/dev/null 2>&1 || chroot "$ROOTFS" useradd -m -s /bin/bash \
+      -G sudo,audio,video,plugdev zal 2>/dev/null || true
+  chroot "$ROOTFS" passwd -d zal >/dev/null 2>&1 || true
+  mkdir -p "$ROOTFS/etc/sddm.conf.d"
+  # Nothing in this builder ever set a default target, so the image inherited
+  # whatever the debootstrap left — multi-user. A display manager that is
+  # installed and never reached is the same as one that is not installed, and
+  # it fails the same silent way.
+  chroot "$ROOTFS" systemctl set-default graphical.target >/dev/null 2>&1 \
+    || ln -sf /lib/systemd/system/graphical.target \
+              "$ROOTFS/etc/systemd/system/default.target"
+  chroot "$ROOTFS" systemctl enable sddm >/dev/null 2>&1 || true
+
+  cat > "$ROOTFS/etc/sddm.conf.d/zal-autologin.conf" <<'U'
+[Autologin]
+User=zal
+Session=plasma
+Relogin=false
+U
+
+  # The window starts with the session. It writes its marker to the serial
+  # console on the first PRESENTED frame, which is what makes a graphical boot
+  # checkable at all — see desk/zaldesk.py and tools/zalos/deskmarker.py.
+  mkdir -p "$ROOTFS/etc/xdg/autostart"
+  cat > "$ROOTFS/etc/xdg/autostart/zal-desk.desktop" <<'U'
+[Desktop Entry]
+Type=Application
+Name=ZAL Desk
+Exec=/usr/local/bin/zal-desk
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+U
+  cat > "$ROOTFS/usr/local/bin/zal-desk" <<'U'
+#!/bin/sh
+# ttyS0 is root-owned; the session user cannot open it. The marker goes to a
+# file the session CAN write, and a root-side unit copies it to the console.
+# A marker that cannot reach the console is a silent success, which is the one
+# outcome this whole mechanism exists to prevent.
+exec python3 /opt/zal/desk/zaldesk.py \
+     --db /var/lib/zal/anushe.sqlite \
+     --serial /run/zal-desk-marker "$@"
+U
+  chmod +x "$ROOTFS/usr/local/bin/zal-desk"
+
+  cat > "$ROOTFS/etc/systemd/system/zal-desk-marker.service" <<'U'
+[Unit]
+Description=Relay the ZAL Desk render marker to the serial console
+After=graphical.target
+[Service]
+Type=simple
+ExecStart=/bin/sh -c 'for i in $(seq 1 120); do \
+  if [ -s /run/zal-desk-marker ]; then cat /run/zal-desk-marker > /dev/console; exit 0; fi; \
+  sleep 1; done; \
+  echo "ZAL-DESK-NO-DATA reason=no-marker-after-120s" > /dev/console; exit 1'
+StandardOutput=journal+console
+[Install]
+WantedBy=graphical.target
+U
+  mkdir -p "$ROOTFS/etc/systemd/system/graphical.target.wants"
+  ln -sf ../zal-desk-marker.service \
+         "$ROOTFS/etc/systemd/system/graphical.target.wants/zal-desk-marker.service"
+fi
+
+if [ "$PROFILE" = zalos ] || [ "$PROFILE" = desk ]; then
   echo "[build] installing ZAL-CORE and the organs"
   REPO="${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}"
   mkdir -p "$ROOTFS/opt/zal" "$ROOTFS/var/lib/zal"
@@ -381,9 +463,17 @@ U
   mkdir -p "$ROOTFS/etc/systemd/system/multi-user.target.wants"
   ln -sf ../zal-core.service "$ROOTFS/etc/systemd/system/multi-user.target.wants/zal-core.service"
   # the operator interface comes up on the console instead of a bare login
+  # On `desk`, tty1 belongs to the display manager. Taking it for a console
+  # autologin is what made the first graphical build boot into the text
+  # operator interface with sddm never starting and no render marker: measured,
+  # `ZAL-DESK-NO-DATA reason=no-marker-after-120s`, with `graphical.target`
+  # absent from the whole serial log. The serial console still gets the
+  # operator interface, which is where a machine reads it from anyway.
+  GETTYS="serial-getty@ttyS0 getty@tty1"
+  [ "$PROFILE" = desk ] && GETTYS="serial-getty@ttyS0"
   mkdir -p "$ROOTFS/etc/systemd/system/serial-getty@ttyS0.service.d" \
            "$ROOTFS/etc/systemd/system/getty@tty1.service.d"
-  for d in serial-getty@ttyS0 getty@tty1; do
+  for d in $GETTYS; do
     cat > "$ROOTFS/etc/systemd/system/$d.service.d/autologin.conf" <<'U'
 [Service]
 ExecStart=
