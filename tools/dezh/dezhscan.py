@@ -37,6 +37,7 @@ import binascii
 import json
 import os
 import re
+import shutil
 import sys
 
 # algorithm -> (what breaks it, severity, the NIST replacement)
@@ -338,6 +339,32 @@ def walk(paths, limit=20_000_000):
     return found, scanned, skipped
 
 
+def _openssl_or_skip(which=None):
+    """(message, exit code) when openssl is missing; (None, None) when present.
+
+    Pulled out of selftest so the skip path can be ASSERTED on a machine
+    that has openssl -- the branch no test could reach was the branch that
+    was wrong. The first attempt tested it by calling selftest() again from
+    inside selftest(), which recursed until Python gave up: a test that
+    cannot run is not a test.
+
+    shutil.which, not `subprocess.run(["which", ...])`. The old version
+    shelled out to a binary to ask whether a binary existed, and on a PATH
+    without `which` it died with a FileNotFoundError traceback instead of
+    saying openssl was missing.
+
+    77, not 0. Returning 0 meant a machine with no openssl got "dezhscan
+    PASS" in the suite having generated and scanned no keys at all -- the
+    whole point of this file. A result channel with fewer states than the
+    result, in the tool whose job is to find exactly that.
+    """
+    which = which or shutil.which
+    if which("openssl") is None:
+        return ("SKIP: openssl is not installed, so no real keys can be "
+                "generated"), 77
+    return None, None
+
+
 def selftest() -> int:
     """Every case is a real key or certificate generated here, not a string."""
     import subprocess
@@ -353,11 +380,22 @@ def selftest() -> int:
     # within a minute of the file being written. Key generation is fast; a
     # generator that hangs would hang the whole suite, which is exactly the
     # failure a timeout guard exists to prevent.
-    have_ssl = subprocess.run(["which", "openssl"], capture_output=True,
-                              timeout=30).returncode == 0
-    if not have_ssl:
-        print("SKIP: openssl is not installed, so no real keys can be generated")
-        return 0
+    # shutil.which, not `subprocess.run(["which", ...])`. The old version
+    # shelled out to a binary to ask whether a binary existed, and on a PATH
+    # without `which` it died with a FileNotFoundError traceback instead of
+    # saying openssl was missing: a probe that cannot run is not an answer.
+    # The skip path, asserted before taking it. On a machine that HAS
+    # openssl this is the only thing that exercises the branch, and the
+    # branch is where this file used to report PASS having scanned nothing.
+    msg, rc = _openssl_or_skip(lambda _n: None)
+    check(f"with no openssl this reports SKIP (77), never success (saw {rc})",
+          rc == 77)
+    check("and says why, rather than exiting quietly", msg and "SKIP" in msg)
+
+    msg, rc = _openssl_or_skip()
+    if rc is not None:
+        print(msg)
+        return rc
 
     def sh(*a):
         return subprocess.run(a, capture_output=True, cwd=d,

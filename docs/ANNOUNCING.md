@@ -14,13 +14,13 @@ somebody else's name is the one kind of claim this project has no check for.
 ## First: the two things to fix before posting
 
 **1. The repository description carries a stale number.** It says "28 test
-suites"; there are 43. That is exactly the defect class this project spends
+suites"; there are 44. That is exactly the defect class this project spends
 its time catching, sitting in the first sentence a stranger reads. It cannot
 be changed from the agent environment (`Repository settings writes are not
 permitted through this proxy`), so Sasan has to edit it on github.com:
 
 > 26 expert agent skills for Claude · ۲۶ اسکیل تخصصی — every claim backed by a
-> check you can run: 43 test suites, a mutation harness that puts 12 real
+> check you can run: 44 test suites, a mutation harness that puts 12 real
 > defects back, a Debian 13 live ISO that boots in QEMU, Persian, reverse
 > engineering, forecasting, ZK proofs, radio
 
@@ -36,7 +36,7 @@ set: `claude`, `claude-skills`, `claude-code`, `agent-skills`, `ai-agents`,
 
 Worth it, because each is checkable by a stranger in under a minute:
 
-* 43 test suites that run from one command on a clean clone.
+* 44 test suites that run from one command on a clean clone.
 * `tools/mutate.py --check` — twelve defects this project really had, put back
   one at a time, each required to be caught. A suite that cannot fail proves
   nothing.
@@ -123,7 +123,7 @@ waiting for nothing.
 >   failed, because it was excluded from the suite for needing QEMU
 >
 > All fixed, each with a test that fails on the old code. `./tools/run_all_tests.sh`
-> is 43 suites from a clean clone, and `tools/mutate.py --check` puts twelve of
+> is 44 suites from a clean clone, and `tools/mutate.py --check` puts twelve of
 > those defects back to prove the suite still catches them.
 >
 > Not done: the KDE image boots to a login prompt but is not verified to render.
@@ -139,7 +139,7 @@ waiting for nothing.
 > skills. A tool that printed FAIL and exited 0. A benchmark a candidate could
 > win by deleting its worst cases.
 >
-> 43 suites, one command.
+> 44 suites, one command.
 > github.com/unix0linux/sasan-skills
 
 ## Draft 4 — Persian, for Iranian developer channels
@@ -153,7 +153,7 @@ waiting for nothing.
 >
 > یکی از اسکیل‌ها هم برای فارسی است، که تقریباً هیچ مجموعه‌ای پوشش نمی‌دهد.
 >
-> ۴۳ مجموعه آزمون، یک فرمان.
+> ۴۴ مجموعه آزمون، یک فرمان.
 > github.com/unix0linux/sasan-skills
 
 ---

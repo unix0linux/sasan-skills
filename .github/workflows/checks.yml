@@ -81,6 +81,9 @@ jobs:
       - name: Desk image wiring (no boot needed)
         run: python3 -I tools/liveiso/deskwiring.py --selftest
 
+      - name: The test runner itself
+        run: python3 -I tools/runnercheck.py --selftest
+
       - name: The suite
         run: ./tools/run_all_tests.sh
 

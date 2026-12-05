@@ -166,6 +166,20 @@ MUTATIONS = [
      '        parent in dirs and dirs[parent] == "zal",',
      '        True,',
      ["tools/liveiso/deskwiring.py", "--selftest"]),
+
+    # The runner itself. Reinstating the substring match means a suite that
+    # FAILED while printing the word SKIP is counted as neither -- in the
+    # one instrument every other claim here is read through.
+    ("the runner decides SKIP by matching text in the output again",
+     "tools/run_all_tests.sh",
+     '  elif [ "$rc" = 77 ]; then',
+     '  elif case "$out" in *"SKIP"*) true;; *) false;; esac; then',
+     ["tools/runnercheck.py", "--selftest"]),
+    # And a tool that reports a skip as a success.
+    ("a scanner with no openssl reports PASS having scanned nothing",
+     "tools/dezh/dezhscan.py",
+     'generated"), 77', 'generated"), 0',
+     ["tools/dezh/dezhscan.py", "--selftest"]),
 ]
 
 
