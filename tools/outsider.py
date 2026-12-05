@@ -45,6 +45,27 @@ DB = os.path.join(ROOT, "tools", "outsider", "exchanges.db")
 # One table per vendor. Each needs an OpenAI-compatible chat endpoint, which
 # most of them now expose, so a base URL and an env var name is the whole
 # adapter. Adding a vendor is a row here, not a new client.
+# Four paid vendors and one free path.
+#
+# `local` is the one that costs nothing. Ollama, llama.cpp's server, vLLM,
+# LM Studio and text-generation-webui all speak the OpenAI chat-completions
+# shape, so a base URL and an env var name is the whole adapter — this file
+# said exactly that in a comment for weeks while providing no way to set
+# either, and an audit called it out: every bridge here required a paid cloud
+# account, while skills/ai-model-negotiator advertised running open-weight
+# models locally and nothing in tools/ implemented it.
+#
+#   ollama serve && ollama pull qwen3:8b
+#   python3 -I tools/outsider.py ask --vendor local --model qwen3:8b --prompt ...
+#
+# ZAL_LOCAL_BASE moves it (default http://127.0.0.1:11434/v1). Most local
+# servers want no key at all, so `local` has no env var and sends no
+# Authorization header; set ZAL_LOCAL_KEY only if yours demands one.
+#
+# `custom` is the escape hatch for any other OpenAI-compatible endpoint —
+# a colleague's server, a cheaper provider, a gateway — via ZAL_CUSTOM_BASE
+# and ZAL_CUSTOM_KEY. A key still comes from the environment and never from
+# an argument, as everywhere else here.
 VENDORS = {
     "openai":   {"env": "OPENAI_API_KEY",   "base": "https://api.openai.com/v1",
                  "default_model": "gpt-5.1"},
@@ -54,6 +75,13 @@ VENDORS = {
                  "default_model": "grok-4"},
     "mistral":  {"env": "MISTRAL_API_KEY",  "base": "https://api.mistral.ai/v1",
                  "default_model": "mistral-large-latest"},
+    "local":    {"env": "ZAL_LOCAL_KEY",    "optional_key": True,
+                 "base": os.environ.get("ZAL_LOCAL_BASE",
+                                        "http://127.0.0.1:11434/v1"),
+                 "default_model": os.environ.get("ZAL_LOCAL_MODEL", "qwen3:8b")},
+    "custom":   {"env": "ZAL_CUSTOM_KEY",   "optional_key": True,
+                 "base": os.environ.get("ZAL_CUSTOM_BASE", ""),
+                 "default_model": os.environ.get("ZAL_CUSTOM_MODEL", "default")},
 }
 
 SCHEMA = """
@@ -165,9 +193,15 @@ def call(vendor: str, model: str, system: str, user: str,
          timeout: int = 180) -> dict:
     spec = VENDORS[vendor]
     k = key_for(vendor)
-    if not k:
+    # A local server usually wants no key. Requiring one here was the whole
+    # reason the free path did not exist: the adapter was three lines away and
+    # the gate in front of it refused anything without a credential.
+    if not k and not spec.get("optional_key"):
         return {"error": f"no key: set {spec['env']} in the environment "
                          f"(not as an argument, not in a file in this repo)"}
+    if not spec.get("base"):
+        return {"error": f"no endpoint: set ZAL_{vendor.upper()}_BASE to an "
+                         f"OpenAI-compatible URL"}
     body = json.dumps({
         "model": model,
         "messages": [{"role": "system", "content": system},
@@ -176,7 +210,7 @@ def call(vendor: str, model: str, system: str, user: str,
     req = urllib.request.Request(
         f"{spec['base']}/chat/completions", data=body,
         headers={"Content-Type": "application/json",
-                 "Authorization": f"Bearer {k}"})
+                 **({"Authorization": f"Bearer {k}"} if k else {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             payload = json.loads(r.read().decode())
@@ -408,9 +442,30 @@ def selftest() -> int:
     check("a missing key is an error, not a crash", "error" in r and "no key" in r["error"])
     check("the error names the env var, not a flag", "OPENAI_API_KEY" in r["error"])
 
-    check("every vendor has an endpoint and an env var",
-          all(v.get("base") and v.get("env") and v.get("default_model")
-              for v in VENDORS.values()))
+    # `custom` has no endpoint until someone sets ZAL_CUSTOM_BASE, which is
+    # the point of it, so the old blanket assertion is split rather than
+    # loosened: a PAID vendor must be complete, and an optional-key vendor
+    # must still name its variables and fail cleanly when unconfigured.
+    paid = {k: v for k, v in VENDORS.items() if not v.get("optional_key")}
+    check(f"every paid vendor has an endpoint, an env var and a model "
+          f"({len(paid)} of them)",
+          len(paid) >= 4 and all(v.get("base") and v.get("env")
+                                 and v.get("default_model")
+                                 for v in paid.values()))
+    check("every vendor names an env var and a default model, paid or not",
+          all(v.get("env") and v.get("default_model") for v in VENDORS.values()))
+    check("the free local path has an endpoint out of the box",
+          bool(VENDORS["local"]["base"]))
+    # The free path must not become a silent no-op when it is misconfigured.
+    import os as _os
+    _keep = VENDORS["custom"]["base"]
+    VENDORS["custom"]["base"] = ""
+    r2 = call("custom", "m", "s", "u")
+    VENDORS["custom"]["base"] = _keep
+    check("an unconfigured endpoint is an error that names the variable",
+          "error" in r2 and "ZAL_CUSTOM_BASE" in r2["error"])
+    check("a keyless vendor is not refused for having no key",
+          "no key" not in r2.get("error", ""))
     check("the challenge prompt forbids inventing an objection",
           "rather than inventing one" in CHALLENGE_SYSTEM)
 

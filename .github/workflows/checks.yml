@@ -72,6 +72,9 @@ jobs:
       - name: The compile check can itself fail
         run: python3 -I tools/compilecheck.py --selftest
 
+      - name: Work routing — the cheap tiers exist and the expensive one wins ties
+        run: python3 -I tools/offload.py --selftest
+
       - name: Failure exits are real
         run: python3 -I tools/exitcheck.py
 

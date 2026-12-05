@@ -48,6 +48,7 @@ run "materials and quantum values" $PY -I tools/matcheck.py
 run "team generator"               $PY -I tools/teamgen.py --selftest
 run "skills in this repository"    $PY -I tools/skillcheck.py skills
 run "organ coverage"               $PY -I tools/organ_audit.py .
+run "work routing (offload)"         $PY -I tools/offload.py --selftest
 run "desktop data layer"             $PY -I tools/zalos/deskdata.py --selftest
 run "desktop seed (known mission)"   $PY -I tools/zalos/deskseed.py --selftest
 run "desktop render marker"          $PY -I tools/zalos/deskmarker.py --selftest
