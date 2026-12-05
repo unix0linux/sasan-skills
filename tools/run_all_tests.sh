@@ -49,6 +49,8 @@ run "team generator"               $PY -I tools/teamgen.py --selftest
 run "skills in this repository"    $PY -I tools/skillcheck.py skills
 run "organ coverage"               $PY -I tools/organ_audit.py .
 run "work routing (offload)"         $PY -I tools/offload.py --selftest
+run "brand index"                    $PY -I tools/brandcheck.py --selftest
+run "brand index matches disk"       $PY -I tools/brandcheck.py
 run "desktop data layer"             $PY -I tools/zalos/deskdata.py --selftest
 run "desktop seed (known mission)"   $PY -I tools/zalos/deskseed.py --selftest
 run "desktop render marker"          $PY -I tools/zalos/deskmarker.py --selftest
