@@ -65,10 +65,15 @@ def payload(db):
     return {"overview": view, "organs": organs}
 
 
-def emit_marker(db, serial, rendered=True):
-    """The marker, and the refusal. Returns (text, success)."""
+def emit_marker(db, serial, rendered=True, shown=None):
+    """The marker, and the refusal. Returns (text, success).
+
+    `shown` is the window's own model, read at the moment of the frame. Before
+    it existed this function read the database only, and a window handed an
+    empty model still produced the success marker -- see deskmarker.marker_for.
+    """
     import deskmarker
-    text, ok = deskmarker.marker_for(db, rendered=rendered)
+    text, ok = deskmarker.marker_for(db, rendered=rendered, shown=shown)
     print(text, flush=True)
     if serial:
         try:
@@ -217,8 +222,21 @@ def selftest() -> int:
 
     text, won = emit_marker(db, None)
     check("a seeded database and a rendered frame give the marker", won)
-    check("the marker is the one deskseed publishes",
-          text == deskseed.EXPECTED["marker"])
+    check("a marker emitted with no window SAYS so",
+          text == deskseed.EXPECTED["marker_db"] and "db-only" in text)
+
+    # The window form, which is the only one that claims a person could see
+    # anything -- and the mutant an independent review walked through: an
+    # empty model, a healthy database, and the success marker anyway.
+    shown = {"summary": "1 mission", "organs": [{"name": "x"}],
+             "missions": [dict(deskseed.EXPECTED, mission=deskseed.MISSION)]}
+    text, won = emit_marker(db, None, shown=shown)
+    check("a window holding the mission gives the marker the boot test greps",
+          won and text == deskseed.EXPECTED["marker_window"])
+    text, won = emit_marker(db, None,
+                            shown={"summary": "", "organs": [], "missions": []})
+    check("AN EMPTY WINDOW over a healthy database is refused",
+          not won and "window-empty" in text)
 
     # The two that matter: the window must not vouch for data it did not get.
     text, won = emit_marker(db, None, rendered=False)
@@ -296,7 +314,11 @@ def main() -> int:
         if fired["done"]:
             return
         fired["done"] = True
-        _, ok = emit_marker(a.db, a.serial, rendered=True)
+        # Read the model out of the WINDOW, not out of the variable that was
+        # written into it: what the window holds is what a person can see, and
+        # the two are not the same object once QML has had it.
+        _, ok = emit_marker(a.db, a.serial, rendered=True,
+                            shown=win.property("data"))
         if a.exit_after_marker:
             QTimer.singleShot(1500, app.quit)
 

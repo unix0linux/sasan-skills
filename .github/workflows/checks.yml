@@ -78,6 +78,9 @@ jobs:
       - name: Failure exits are real
         run: python3 -I tools/exitcheck.py
 
+      - name: Desk image wiring (no boot needed)
+        run: python3 -I tools/liveiso/deskwiring.py --selftest
+
       - name: The suite
         run: ./tools/run_all_tests.sh
 

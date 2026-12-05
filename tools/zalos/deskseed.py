@@ -46,7 +46,14 @@ EXPECTED = {
     "proposals": 1,
     "stop_requested_at": None,
     "stop_confirmed": False,
-    "marker": f"ZAL-DESK-RENDERED mission={MISSION} proposals=1",
+    # Two markers, because there are two claims and they are not the same
+    # one. `marker_window` is the only string that says a person could have
+    # seen the mission; `marker_db` says the data a window WOULD show is
+    # right, which is the cheap check and must never be read as the other.
+    # The boot test looks for marker_window.
+    "marker": f"ZAL-DESK-RENDERED mission={MISSION} proposals=1 source=window",
+    "marker_window": f"ZAL-DESK-RENDERED mission={MISSION} proposals=1 source=window",
+    "marker_db": f"ZAL-DESK-RENDERED mission={MISSION} proposals=1 source=db-only",
 }
 
 _MSGS = [

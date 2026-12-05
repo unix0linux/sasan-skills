@@ -374,9 +374,23 @@ if [ "$PROFILE" = desk ]; then
 
   # Autologin, because a live image that stops at a password prompt cannot be
   # verified by a machine and is useless to a person who just booted a CD.
-  id -u zal >/dev/null 2>&1 || chroot "$ROOTFS" useradd -m -s /bin/bash \
-      -G sudo,audio,video,plugdev zal 2>/dev/null || true
+  # `id -u zal` without the chroot asked the BUILD HOST whether the user
+  # exists, and then skipped creating it in the IMAGE. On any machine that
+  # happens to have a `zal` user the image shipped with SDDM set to autologin
+  # a user who does not exist, graphical.target never completed, and the
+  # marker relay timed out after 120 seconds -- which is exactly the symptom
+  # this build has. Testing the wrong system is the whole bug.
+  chroot "$ROOTFS" id -u zal >/dev/null 2>&1 || chroot "$ROOTFS" useradd \
+      -m -s /bin/bash -G sudo,audio,video,plugdev zal 2>/dev/null || true
   chroot "$ROOTFS" passwd -d zal >/dev/null 2>&1 || true
+  # And refuse to continue with an autologin for a user who is not there: a
+  # build that produces an unbootable desktop should fail at build time,
+  # where the output is read, not at boot time 120 seconds into a timeout.
+  if ! chroot "$ROOTFS" id -u zal >/dev/null 2>&1; then
+    echo "[build] FATAL: user zal does not exist IN THE IMAGE; autologin" >&2
+    echo "[build] would name a missing user and graphical.target would hang." >&2
+    exit 1
+  fi
   mkdir -p "$ROOTFS/etc/sddm.conf.d"
   # Nothing in this builder ever set a default target, so the image inherited
   # whatever the debootstrap left — multi-user. A display manager that is
@@ -412,26 +426,42 @@ U
 # file the session CAN write, and a root-side unit copies it to the console.
 # A marker that cannot reach the console is a silent success, which is the one
 # outcome this whole mechanism exists to prevent.
+# /run is root-owned and mode 755, so the session user could not create
+# /run/zal-desk-marker: the write failed, the marker never reached the
+# console, and the boot test saw the same nothing as a desktop that never
+# drew. The directory below is created by tmpfiles.d and owned by zal.
 exec python3 /opt/zal/desk/zaldesk.py \
      --db /var/lib/zal/anushe.sqlite \
-     --serial /run/zal-desk-marker "$@"
+     --serial /run/zal-desk/marker "$@"
 U
   chmod +x "$ROOTFS/usr/local/bin/zal-desk"
 
   cat > "$ROOTFS/etc/systemd/system/zal-desk-marker.service" <<'U'
 [Unit]
 Description=Relay the ZAL Desk render marker to the serial console
-After=graphical.target
+# Ordered after multi-user, NOT after graphical.target, while still being
+# pulled in by it: a unit that is WantedBy a target and also After it waits
+# for the target it is part of. The relay is the thing that reports whether
+# the graphical session came up, so it must not be able to be blocked by the
+# graphical session failing to come up -- otherwise the one failure it exists
+# to report is the one failure it stays silent for.
+After=multi-user.target
 [Service]
 Type=simple
 ExecStart=/bin/sh -c 'for i in $(seq 1 120); do \
-  if [ -s /run/zal-desk-marker ]; then cat /run/zal-desk-marker > /dev/console; exit 0; fi; \
+  if [ -s /run/zal-desk/marker ]; then cat /run/zal-desk/marker > /dev/console; exit 0; fi; \
   sleep 1; done; \
   echo "ZAL-DESK-NO-DATA reason=no-marker-after-120s" > /dev/console; exit 1'
 StandardOutput=journal+console
 [Install]
 WantedBy=graphical.target
 U
+  mkdir -p "$ROOTFS/etc/tmpfiles.d"
+  echo "d /run/zal-desk 0775 zal zal -" \
+      > "$ROOTFS/etc/tmpfiles.d/zal-desk.conf"
+  mkdir -p "$ROOTFS/etc/systemd/system/multi-user.target.wants"
+  ln -sf ../zal-desk-marker.service \
+         "$ROOTFS/etc/systemd/system/multi-user.target.wants/zal-desk-marker.service"
   mkdir -p "$ROOTFS/etc/systemd/system/graphical.target.wants"
   ln -sf ../zal-desk-marker.service \
          "$ROOTFS/etc/systemd/system/graphical.target.wants/zal-desk-marker.service"

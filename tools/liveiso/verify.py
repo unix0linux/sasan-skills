@@ -94,7 +94,7 @@ def main():
         sys.path.insert(0, os.path.join(REPO, "tools", "zalos"))
         import deskseed
 
-        ok_marker = deskseed.EXPECTED["marker"]
+        ok_marker = deskseed.EXPECTED["marker_window"]  
         bad_prefix = "ZAL-DESK-NO-DATA"
 
         checks.append(("the image still boots and reaches the kernel",

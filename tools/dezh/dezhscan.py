@@ -104,13 +104,114 @@ def _ssh_algorithm(line: bytes):
     return algo, bits, kind
 
 
+def _der_tlv(buf: bytes, i: int):
+    """One DER element at `i`: (tag, value_start, value_len, next_index)."""
+    n = len(buf)
+    if i + 2 > n:
+        return None
+    tag = buf[i]
+    ln = buf[i + 1]
+    j = i + 2
+    if ln & 0x80:
+        w = ln & 0x7F
+        if w == 0 or w > 4 or j + w > n:
+            return None
+        ln = int.from_bytes(buf[j:j + w], "big")
+        j += w
+    if j + ln > n:
+        return None
+    return tag, j, ln, j + ln
+
+
+def _der_integers(der: bytes, depth: int = 0):
+    """Every INTEGER in `der`, by bit length, walking the real structure.
+
+    The first version of this scanned for the byte 0x02 and read a length
+    after it. That is not parsing, it is pattern matching, and it produced a
+    DSA key of 744 bits -- a fabricated number, which is worse than a missing
+    one because a client acts on it. A 0x02 byte occurs inside a 2048-bit
+    modulus roughly once per 256 bytes; the scanner read one as a tag and
+    walked off into the middle of the key.
+
+    Before that it was a single regex for the two-byte long form, which read
+    a 2048- and a 4096-bit modulus and MISSED a 1024-bit one, whose modulus
+    carries a one-byte length. The key most urgent to find was the one whose
+    size it could not read.
+
+    So this descends constructed types and reads primitives as primitives,
+    which is the only version of this that can be wrong in a way a test
+    catches rather than in a way it invents.
+    """
+    out, i = [], 0
+    if depth > 6:
+        return out
+    while i < len(der):
+        t = _der_tlv(der, i)
+        if t is None:
+            break
+        tag, vs, vl, nxt = t
+        if tag == 0x02:  # INTEGER
+            val = der[vs:vs + vl].lstrip(b"\x00")
+            if val:
+                out.append(len(val) * 8)
+        elif tag & 0x20 or tag in (0x30, 0x31):  # constructed: SEQUENCE, SET, [n]
+            out.extend(_der_integers(der[vs:vs + vl], depth + 1))
+        elif tag == 0x04 and vl > 8:  # OCTET STRING: PKCS#8 wraps the key here
+            out.extend(_der_integers(der[vs:vs + vl], depth + 1))
+        elif tag == 0x03 and vl > 8:  # BIT STRING: SubjectPublicKeyInfo
+            out.extend(_der_integers(der[vs + 1:vs + vl], depth + 1))
+        i = nxt
+    return sorted(out, reverse=True)
+
+
+def _rsa_bits_from_der(der: bytes):
+    """The modulus: the longest integer in an RSA key, which is n.
+
+    True for every RSA encoding this tool reads -- PKCS#1 (n, e, d, p, q...),
+    PKCS#8 and SubjectPublicKeyInfo -- because n is the product of the two
+    largest other integers. It is NOT true in general, which is why nothing
+    else calls this.
+    """
+    ints = _der_integers(der)
+    if not ints:
+        return None
+    b = ints[0]
+    # A modulus is a round-ish size. Anything under 256 bits is not an RSA
+    # modulus, and reporting a small number here would read as a catastrophic
+    # key rather than as a parse that went wrong, so say nothing instead.
+    return b if b >= 256 else None
+
+
+def _rsa_modulus_bits(body: bytes):
+    try:
+        der = base64.b64decode(re.sub(rb"\s", b"", body))
+    except (binascii.Error, ValueError):
+        return None
+    return _rsa_bits_from_der(der)
+
+
+def _dsa_prime_bits(body: bytes):
+    """DSA's strength is p. Not inferred from "the longest integer": a DSA
+    file holds p and g at the same size, and picking between them by length
+    is a guess. DSA is broken by Shor at every size, so the verdict does not
+    need it, and a guessed number in a report a client prioritises from is
+    worse than an absent one."""
+    return None
+
+
 def _pem_algorithm(label: bytes, body: bytes):
     """Identify from the PEM label, and from the DER when the label is generic."""
     lab = label.decode()
     if "RSA" in lab:
-        return "RSA", None
+        # Do NOT return the label alone. "BEGIN RSA PRIVATE KEY" is PKCS#1,
+        # and an independent review found this early return losing the key
+        # SIZE on every PKCS#1 file while PKCS#8 reported it correctly. Size
+        # is not decoration here: RSA is critical at any size, but a client
+        # deciding WHICH key to replace first needs 1024 distinguished from
+        # 4096, and a report that cannot tell them apart cannot be acted on.
+        return "RSA", _rsa_modulus_bits(body)
     if lab.startswith("DSA"):
-        return "DSA", None
+        return "DSA", _dsa_prime_bits(body)
     if "EC " in lab or lab.startswith("EC"):
         # Do NOT return here. The label says "elliptic curve"; it does not say
         # WHICH, and the difference matters: a secp256k1 key is a Bitcoin or
@@ -143,11 +244,7 @@ def _pem_algorithm(label: bytes, body: bytes):
                 if who[1] is not None or best[0] is None:
                     best = who
         if best[0] == "RSA":
-            # the modulus is the first long INTEGER in the structure
-            m = re.search(rb"\x02\x82([\x00-\xff]{2})", der)
-            if m:
-                n = int.from_bytes(m.group(1), "big")
-                best = ("RSA", (n - 1) * 8)
+            best = ("RSA", _rsa_bits_from_der(der))
         return best
     return None, None
 
@@ -279,6 +376,47 @@ def selftest() -> int:
     if sh("openssl", "ecparam", "-name", "secp256k1", "-genkey",
           "-noout", "-out", f"{d}/btc.pem"):
         made["btc.pem"] = ("secp256k1", 256)
+
+    # The encoding matrix. An independent review found PKCS#1 losing the key
+    # size while PKCS#8 reported it, and following that up found 1024 bits
+    # unreadable in BOTH -- the key most urgent to replace was the one whose
+    # size the tool could not state. A client prioritising a migration reads
+    # this number, so every encoding this tool claims to read is generated
+    # here at every size, and the sizes are compared, not just the algorithm.
+    matrix = {}
+    for bits in (1024, 2048, 3072):
+        if sh("openssl", "genrsa", "-traditional", "-out",
+              f"{d}/pkcs1-{bits}.pem", str(bits)):
+            matrix[f"pkcs1-{bits}.pem"] = bits          # BEGIN RSA PRIVATE KEY
+        if sh("openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt",
+              f"rsa_keygen_bits:{bits}", "-out", f"{d}/pkcs8-{bits}.pem"):
+            matrix[f"pkcs8-{bits}.pem"] = bits          # BEGIN PRIVATE KEY
+            if sh("openssl", "rsa", "-in", f"{d}/pkcs8-{bits}.pem", "-pubout",
+                  "-out", f"{d}/spki-{bits}.pem"):
+                matrix[f"spki-{bits}.pem"] = bits       # BEGIN PUBLIC KEY
+    check(f"generated {len(matrix)} RSA key(s) across encodings and sizes",
+          len(matrix) >= 6)
+    wrong = []
+    for fname, want in sorted(matrix.items()):
+        got = {r.get("bits") for r in scan_file(os.path.join(d, fname))
+               if r.get("algorithm") == "RSA"}
+        if want not in got:
+            wrong.append(f"{fname}: want {want}, saw {got or 'nothing'}")
+    check(f"every encoding reports the real key size (wrong: {wrong or 'none'})",
+          not wrong)
+
+    # And DSA, where the honest answer is no number at all: a DSA file holds
+    # p and g at the same size and choosing between them by length is a guess.
+    # A scanner that invented 744 bits here is worse than one that says
+    # nothing, because a client acts on the number.
+    if sh("openssl", "dsaparam", "-genkey", "-out", f"{d}/dsa.pem", "2048"):
+        dsa = scan_file(os.path.join(d, "dsa.pem"))
+        check("a DSA key is still found and still critical",
+              any(r.get("algorithm") == "DSA" and r["severity"] == "critical"
+                  for r in dsa))
+        check("and its size is reported as unknown rather than invented",
+              all(r.get("bits") is None for r in dsa
+                  if r.get("algorithm") == "DSA"))
 
     check(f"generated {len(made)} real key(s) to scan", len(made) >= 3)
 

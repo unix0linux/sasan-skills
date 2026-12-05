@@ -102,6 +102,49 @@ def _matches(phrase: str, text: str) -> bool:
     return re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text) is not None
 
 
+def _requested_operation(task: str) -> str:
+    """The task with QUOTED text removed: quoted text is the subject, not the ask.
+
+    An independent review routed `Translate the sentence "delete the file"
+    into Persian.` and got tier 4 -- the allowance -- because the word
+    `delete` appeared inside the quotation. The operation requested was a
+    translation; `delete the file` was the thing to be translated. This is the
+    same class as the `push` bug above one layer out: matching read data as if
+    it were the request. Translating the word "delete" is no reason to spend
+    the allowance, and a table that cannot tell an instruction from a quoted
+    string will keep finding reasons.
+
+    Removed: "...", '...', «...» (the Persian quotation marks, which is how
+    the owner of this project writes), and backticks.
+    """
+    import re
+    for pat in (r'"[^"]*"', r"'[^']*'", r"\u00ab[^\u00bb]*\u00bb", r"`[^`]*`",
+                r"\u201c[^\u201d]*\u201d"):
+        task = re.sub(pat, " ", task)
+    return task
+
+
+# The same table in Persian. This project is written and run in Persian, and
+# its own router sent every Persian sentence to the most expensive tier by
+# default -- the free tiers existed for everyone except the person who built
+# them. Matched by plain substring rather than word boundary, because Persian
+# is written with clitics attached and `\w` boundaries do not fall where the
+# words do.
+RULES_FA = [
+    (("تست را اجرا", "اجرای تست", "بشمار", "چند فایل", "کد خروج",
+      "کامپایل", "تفاوت فایل"), 0),
+    (("در هر پوش", "قبل از ادغام", "رگرسیون", "دوباره برنگردد",
+      "جلوی برگشتش"), 1),
+    (("خلاصه کن", "خلاصه‌ای", "ترجمه کن", "ترجمه‌ی", "پیش‌نویس",
+      "دسته‌بندی", "استخراج کن", "تغییر نام"), 2),
+    (("نظر دوم", "مدل دیگر", "مدل دیگه", "بازبینی مستقل",
+      "بازبینی خصمانه"), 3),
+    (("این ادعا درست است", "این ادعا درسته", "تصمیم بگیر", "طراحی کن",
+      "معماری", "امنیت", "آیا ایمن", "آیا امن", "ادغام کن",
+      "حذف کن", "پاک کن", "ارسال کن", "خرج"), 4),
+]
+
+
 def route(task: str):
     """The HIGHEST matching tier wins, not the first.
 
@@ -111,11 +154,17 @@ def route(task: str):
     the expensive tier: the failure mode of over-spending is a smaller bill,
     and the failure mode of under-spending is a wrong decision nobody checked.
     """
-    t = task.lower()
+    t = _requested_operation(task).lower()
     best, why = 4, "nothing matched, so the expensive tier wins by default"
     found = False
     for phrases, tier, reason in RULES:
         if any(_matches(p, t) for p in phrases):
+            if not found or tier > best:
+                best, why = tier, reason
+            found = True
+    for phrases, tier in RULES_FA:
+        if any(p in t for p in phrases):
+            reason = next(r for ph, tr, r in RULES if tr == tier)
             if not found or tier > best:
                 best, why = tier, reason
             found = True
@@ -147,6 +196,32 @@ def selftest() -> int:
 
     check("a test run is a command, not a model",
           route("run the suite and tell me the count")[0] == 0)
+
+    # QUOTED TEXT IS THE SUBJECT, NOT THE REQUEST. A review routed this and
+    # got the allowance, because `delete` was inside the quotation.
+    check("a quoted dangerous word does not buy the allowance",
+          route('Translate the sentence "delete the file" into Persian.')[0] == 2)
+    check("and the same in the quotation marks the owner actually types",
+          route('این جمله را ترجمه کن: \u00abفایل را حذف کن\u00bb')[0] == 2)
+    check("but an UNQUOTED delete still goes to the allowance",
+          route("delete the production database")[0] == 4)
+    check("and a quoted word does not hide a real decision next to it",
+          route('decide whether to merge the branch that says "summarise"')[0] == 4)
+
+    # PERSIAN. The free tiers existed for everyone except the person who
+    # built them: every Persian sentence fell to the default, tier 4.
+    check("a Persian translation request goes to the free local model",
+          route("این پاراگراف را ترجمه کن")[0] == 2)
+    check("a Persian test run is a command",
+          route("تست را اجرا کن و تعداد را بگو")[0] == 0)
+    check("a Persian regression guard belongs in CI",
+          route("این دوباره برنگردد")[0] == 1)
+    check("a Persian request for an independent review is worth a paid vendor",
+          route("یک بازبینی مستقل از مدل دیگه بگیر")[0] == 3)
+    check("a Persian security decision stays with Claude",
+          route("تصمیم بگیر این امن است یا نه")[0] == 4)
+    check("and composite Persian work still takes the EXPENSIVE half",
+          route("خلاصه کن و تصمیم بگیر ادغام شود")[0] == 4)
     check("a regression guard belongs in CI",
           route("keep it from coming back on every push")[0] == 1)
     check("summarising goes to the free local model",

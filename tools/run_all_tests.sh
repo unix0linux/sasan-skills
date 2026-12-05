@@ -54,6 +54,7 @@ run "brand index matches disk"       $PY -I tools/brandcheck.py
 run "desktop data layer"             $PY -I tools/zalos/deskdata.py --selftest
 run "desktop seed (known mission)"   $PY -I tools/zalos/deskseed.py --selftest
 run "desktop render marker"          $PY -I tools/zalos/deskmarker.py --selftest
+run "desk image wiring"              $PY -I tools/liveiso/deskwiring.py --selftest
 run "desk application"               $PY -I desk/zaldesk.py --selftest
 run "every file compiles"            $PY -I tools/compilecheck.py .
 run "compile check can fail"         $PY -I tools/compilecheck.py --selftest

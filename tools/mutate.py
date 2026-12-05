@@ -110,6 +110,62 @@ MUTATIONS = [
      "tools/run_all_tests.sh",
      'run "desktop data layer"', '# removed: run "desktop data layer"',
      ["tools/claimcheck.py", "--only", "counts"]),
+
+    # --- the four an independent review found, each one reintroduced. ---
+
+    # The marker read the DATABASE and claimed a SCREEN: a window handed an
+    # empty model over a healthy database produced the success marker. Putting
+    # the window check back behind `if False` is that exact defect.
+    ("the render marker vouches for a window it never looked at",
+     "tools/zalos/deskmarker.py",
+     "    if not rows:", "    if False:",
+     ["tools/zalos/deskmarker.py", "--selftest"]),
+    ("and the marker stops naming which source it had",
+     "tools/zalos/deskmarker.py",
+     'f"proposals={on_screen[\'proposals\']} source=window"), True',
+     'f"proposals={on_screen[\'proposals\']}"), True',
+     ["tools/zalos/deskmarker.py", "--selftest"]),
+
+    # The scanner lost the key SIZE on PKCS#1 by returning from the label.
+    # RSA stays critical either way, so only a test that compares the NUMBER
+    # catches this -- which is the point: a client prioritising a migration
+    # reads the number.
+    ("the scanner reads RSA from the label and loses the key size",
+     "tools/dezh/dezhscan.py",
+     '        return "RSA", _rsa_modulus_bits(body)', '        return "RSA", None',
+     ["tools/dezh/dezhscan.py", "--selftest"]),
+    # And the regex that read 2048 and 4096 and missed 1024.
+    ("the modulus reader only handles two-byte lengths again",
+     "tools/dezh/dezhscan.py",
+     "    return b if b >= 256 else None", "    return b if b >= 2000 else None",
+     ["tools/dezh/dezhscan.py", "--selftest"]),
+
+    # Routing read a quoted string as the operation requested, and spent the
+    # allowance translating the word "delete".
+    ("routing reads quoted text as the request again",
+     "tools/offload.py",
+     "    t = _requested_operation(task).lower()", "    t = task.lower()",
+     ["tools/offload.py", "--selftest"]),
+    # And every Persian sentence fell through to the most expensive tier.
+    ("the router stops reading the language the project is written in",
+     "tools/offload.py",
+     "    for phrases, tier in RULES_FA:", "    for phrases, tier in []:",
+     ["tools/offload.py", "--selftest"]),
+
+    # The build asked the HOST whether the image's user existed.
+    ("the build checks the wrong system for the session user",
+     "tools/liveiso/deskwiring.py",
+     '    say("and the autologin user is one that exists",\n'
+     '        au is not None and au in users,',
+     '    say("and the autologin user is one that exists",\n'
+     '        au is not None,',
+     ["tools/liveiso/deskwiring.py", "--selftest"]),
+    # And told an unprivileged user to write into a root-owned directory.
+    ("the marker is written somewhere the session user cannot write",
+     "tools/liveiso/deskwiring.py",
+     '        parent in dirs and dirs[parent] == "zal",',
+     '        True,',
+     ["tools/liveiso/deskwiring.py", "--selftest"]),
 ]
 
 
