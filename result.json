@@ -1,0 +1,14 @@
+{
+  "mission": "09d53ca41e574877bc15857f0c9a9bad",
+  "status": "demo",
+  "goal": "audit this repository for quantum-vulnerable keys",
+  "completed": 2,
+  "mode": "demo",
+  "run_health": "clean",
+  "agents_failed": 0,
+  "stop_requested_at": null,
+  "evidence_grade": "demo — not research",
+  "errors": [],
+  "predictions": [],
+  "result": "[DEMO - not AI research] AHURA: synthesis: Goal: audit this repository for quantum-vulnerable keys\nProposals: [{\"agent\": \"agent-0001\", \"role\": \"MANAH: research\", \"proposal\": \"[DEMO - not AI research] MANAH: research: audit this repository for quantum-vulnerable keys\", \"weight\": 1.0, \"record\": \"unranked\"}, {\"agent\": \"agent-0002\", \"role\": \"JAM"
+}
