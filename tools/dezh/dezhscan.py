@@ -251,13 +251,20 @@ def selftest() -> int:
         ok.append(bool(cond)); print(f"  {'PASS' if cond else 'FAIL'}  {name}")
 
     d = tempfile.mkdtemp()
-    have_ssl = subprocess.run(["which", "openssl"], capture_output=True).returncode == 0
+    # Timeouts on both, because tools/guards/test_guards.py requires every
+    # subprocess call in this repository to carry one and it caught these two
+    # within a minute of the file being written. Key generation is fast; a
+    # generator that hangs would hang the whole suite, which is exactly the
+    # failure a timeout guard exists to prevent.
+    have_ssl = subprocess.run(["which", "openssl"], capture_output=True,
+                              timeout=30).returncode == 0
     if not have_ssl:
         print("SKIP: openssl is not installed, so no real keys can be generated")
         return 0
 
     def sh(*a):
-        return subprocess.run(a, capture_output=True, cwd=d).returncode == 0
+        return subprocess.run(a, capture_output=True, cwd=d,
+                              timeout=120).returncode == 0
 
     made = {}
     if sh("openssl", "genrsa", "-out", f"{d}/rsa2048.pem", "2048"):
