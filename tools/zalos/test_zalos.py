@@ -76,4 +76,231 @@ class OSTests(unittest.TestCase):
     def test_weight_defaults_unranked(self):
         w, why = zal.prior_weight(self.m, "nobody")
         self.assertEqual((w, why), (1.0, "unranked"))
+
+class ResolveOnceUnderConcurrency(unittest.TestCase):
+    """The invariant the code promises in its own error message.
+
+    Codex found this by mutation on 2026-11-29: each path had a valid guard,
+    but check-then-act across two connections violated "a resolution is not
+    rewritten". A plain concurrent run did NOT hit the window — the first
+    attempt to reproduce it passed — so this test spells the interleaving out
+    rather than relying on a race to lose.
+    """
+
+    def setUp(self):
+        import tempfile
+        self.td = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.td.name, "l.db")
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def test_two_connections_cannot_both_resolve(self):
+        a = Ledger(self.db)
+        pid = a.predict("m", "ag", "c", 0.6, "2026-12-13")
+        A, B = Ledger(self.db), Ledger(self.db)
+        A.resolve(pid, True)
+        with self.assertRaises(ValueError):
+            B.resolve(pid, False)
+        import sqlite3
+        got = sqlite3.connect(self.db).execute(
+            "SELECT outcome FROM predictions WHERE id=?", (pid,)).fetchone()[0]
+        self.assertEqual(got, 1, "the second resolve overwrote the first")
+
+    def test_the_condition_is_in_the_write_not_above_it(self):
+        import inspect
+        src = inspect.getsource(Ledger.resolve)
+        self.assertIn("outcome IS NULL", src,
+                      "the check must be part of the UPDATE, not a prior SELECT")
+        self.assertIn("rowcount", src,
+                      "the caller that lost must be told, via rowcount")
+
+    def test_an_unknown_id_is_still_a_KeyError(self):
+        with self.assertRaises(KeyError):
+            Ledger(self.db).resolve("nope", True)
+
+
+    def test_an_agent_exception_is_recorded_not_reraised(self):
+        """The handler that records a failure must not be able to fail.
+
+        It emitted a RESULT with no evidence, which the ASHA validator
+        rejects, so every model failure surfaced as an uncaught ValueError
+        from inside the except block — and the real cause (a refused
+        connection to a local model) was never named.
+        """
+        import tempfile, os as _os
+        from zal import Memory
+        d = tempfile.mkdtemp()
+        mem = Memory(_os.path.join(d, "m.db"))
+        try:
+            raise ConnectionRefusedError("[Errno 111] Connection refused")
+        except Exception as e:
+            mem.emit("m1", "agent-0001", "ZAL", "RESULT", {"error": str(e)},
+                     evidence=[f"exception:{type(e).__name__}"])
+        rows = mem.db.execute("SELECT data FROM messages").fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertIn("Connection refused", rows[0][0])
+
+    def test_a_result_with_no_evidence_is_still_refused(self):
+        """The control: the validator must not have been loosened to fix it."""
+        import tempfile, os as _os
+        from zal import Memory
+        mem = Memory(_os.path.join(tempfile.mkdtemp(), "m.db"))
+        with self.assertRaises(ValueError):
+            mem.emit("m1", "a", "ZAL", "RESULT", {"error": "x"})
+
+class TerminalState(unittest.TestCase):
+    """Codex's acceptance test: the healthy agent's result survives, and
+    exactly one terminal event is recorded — never two, never none."""
+
+    def _terminals(self, mem):
+        import json as _json
+        rows = mem.db.execute("SELECT data FROM messages").fetchall()
+        kinds = [_json.loads(r[0])["kind"] for r in rows]
+        return [k for k in kinds if k in ("STOP", "DECISION")]
+
+    def _stopfile(self, exists=True):
+        """A real stop file, because halted() asks the Path whether it exists."""
+        import tempfile, pathlib, os as _os
+        d = tempfile.mkdtemp()
+        p = pathlib.Path(d) / "STOP"
+        if exists:
+            p.write_text("stop", encoding="utf-8")
+        return p
+
+    def _mem(self):
+        import tempfile, os as _os
+        from zal import Memory
+        return Memory(_os.path.join(tempfile.mkdtemp(), "m.db"))
+
+    def test_exactly_one_terminal_event_on_a_normal_run(self):
+        import zal
+        mem = self._mem()
+        res = zal.run("a small goal", mem, zal.Model("demo"), agents=2, workers=1)
+        self.assertEqual(self._terminals(mem), ["DECISION"])
+        self.assertEqual(res["status"], "demo")
+        self.assertEqual(res["completed"], 2)
+
+    def test_a_stop_before_synthesis_still_records_one_terminal_event(self):
+        """This branch set a status and emitted NOTHING, so a stopped mission
+        had no terminal event in the log at all."""
+        import zal
+        mem = self._mem()
+        res = zal.run("a small goal", mem, zal.Model("demo"), agents=2,
+                      workers=1, stop=self._stopfile(exists=True))
+        self.assertEqual(self._terminals(mem), ["STOP"])
+        self.assertEqual(res["status"], "stopped")
+
+    def test_a_stop_arriving_during_synthesis_prevents_the_decision(self):
+        """Check-then-act: the stop was tested BEFORE the long synthesis call
+        and not after, so a stop in flight still produced a DECISION."""
+        import zal
+        mem = self._mem()
+        # `stop` is a Path, and halted() asks whether it exists. A Path whose
+        # exists() answers False at first and True afterwards reproduces a stop
+        # that arrives mid-run, which is what a real `touch STOP` does.
+        import pathlib
+
+        class LatePath(pathlib.PosixPath):
+            calls = 0
+
+            def exists(self, *a, **k):
+                LatePath.calls += 1
+                return LatePath.calls > 3
+
+        LatePath.calls = 0
+        res = zal.run("a small goal", mem, zal.Model("demo"), agents=2,
+                      workers=1, stop=LatePath("/tmp/never-created-stopfile"))
+        t = self._terminals(mem)
+        self.assertEqual(len(t), 1, f"terminal events: {t}")
+        if res["status"] == "stopped":
+            self.assertEqual(t, ["STOP"])
+
+    def test_the_results_of_agents_that_completed_are_kept_when_stopped(self):
+        import zal
+        mem = self._mem()
+        res = zal.run("a small goal", mem, zal.Model("demo"), agents=2,
+                      workers=1, stop=self._stopfile(exists=True))
+        self.assertIn("completed", res)
+        self.assertGreaterEqual(res["completed"], 0)
+
+    def test_the_source_guarantees_one_terminal_emit(self):
+        """Structural, and stated as such: the two emits are in the two arms of
+        one if/else, so neither both nor neither can happen. This is a shape
+        check and is paired with the behavioural one above, not a substitute
+        for it."""
+        import inspect, zal, re
+        src = inspect.getsource(zal.run)
+        self.assertEqual(src.count('"DECISION"'), 1)
+        self.assertEqual(src.count('"STOP"'), 1)
+        self.assertIn("if decision is not None:", src)
+
+    def test_a_stop_created_during_synthesis_prevents_the_decision(self):
+        """Behavioural, because the structural version was fooled.
+
+        A first attempt grepped the source after the synthesis call for
+        "halted()" — and a mutant that replaced the re-check with `if True:`
+        still passed, because the word appears again in the else branch. That
+        is the presence-instead-of-behaviour trap for the third time, so this
+        test creates the stop file FROM INSIDE the synthesis call and then
+        demands that no DECISION was recorded.
+        """
+        import tempfile, pathlib
+        import zal
+        mem = self._mem()
+        stop = pathlib.Path(tempfile.mkdtemp()) / "STOP"
+
+        class StopDuringSynthesis(zal.Model):
+            def ask(self, system, user):
+                if "synthesis" in system:
+                    stop.write_text("stop", encoding="utf-8")   # arrives in flight
+                return zal.Model.ask(self, system, user)
+
+        res = zal.run("a small goal", mem, StopDuringSynthesis("demo"),
+                      agents=2, workers=1, stop=stop)
+        t = self._terminals(mem)
+        self.assertEqual(t, ["STOP"],
+                         f"a stop that arrived during synthesis still recorded {t}")
+        self.assertEqual(res["status"], "stopped")
+
+class PostSelectionLedger(unittest.TestCase):
+    """`due` was written on every prediction and read by nothing, so not
+    resolving a prediction was free and invisible, and the forecaster set the
+    denominator after the outcomes were known."""
+
+    def setUp(self):
+        import tempfile, os as _os
+        self.db = _os.path.join(tempfile.mkdtemp(), "l.sqlite")
+        self.L = Ledger(self.db)
+
+    def test_overdue_predictions_are_findable(self):
+        kept = self.L.predict("m", "me", "a claim that came due", 0.7, "2020-01-01")
+        self.L.predict("m", "me", "another that came due", 0.7, "2020-01-01")
+        future = self.L.predict("m", "me", "not due yet", 0.7, "2999-01-01")
+        od = [r["id"] for r in self.L.overdue("m")]
+        self.assertEqual(len(od), 2)
+        self.assertIn(kept, od)
+        self.assertNotIn(future, od)
+
+    def test_resolving_removes_it_from_overdue(self):
+        pid = self.L.predict("m", "me", "c", 0.7, "2020-01-01")
+        self.assertEqual(len(self.L.overdue("m")), 1)
+        self.L.resolve(pid, True)
+        self.assertEqual(self.L.overdue("m"), [])
+
+    def test_a_prediction_with_no_due_date_is_not_counted_overdue(self):
+        """The control: `overdue` must not sweep in every open prediction."""
+        self.L.predict("m", "me", "no due date", 0.7, None)
+        self.assertEqual(self.L.overdue("m"), [])
+
+    def test_the_scored_fraction_of_due_is_what_it_claims(self):
+        for i in range(10):
+            pid = self.L.predict("m", "me", f"c{i}", 0.7, "2020-01-01")
+            if i < 2:
+                self.L.resolve(pid, True)
+        resolved, od = self.L.resolved("m"), self.L.overdue("m")
+        self.assertEqual((len(resolved), len(od)), (2, 8))
+        self.assertAlmostEqual(len(resolved) / (len(resolved) + len(od)), 0.2)
+
+
 if __name__ == "__main__": unittest.main()

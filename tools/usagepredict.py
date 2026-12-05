@@ -47,7 +47,7 @@ def skills() -> list[str]:
 
 def ledger(*args: str) -> tuple[int, str]:
     p = subprocess.run([sys.executable, "-I", LEDGER, "--db", DB, *args],
-                       cwd=ROOT, capture_output=True, text=True)
+                       cwd=ROOT, capture_output=True, text=True, timeout=120)
     return p.returncode, (p.stdout or "") + (p.stderr or "")
 
 

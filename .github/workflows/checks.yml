@@ -1,0 +1,108 @@
+# Every deterministic check in this repository, run by GitHub rather than by a
+# model. The repository is public, so Actions minutes are free here and cost a
+# person's Claude allowance when the same commands are run in a chat. The split
+# is deliberate: machines run the checks, a model is spent only on judgment.
+#
+# This exists because of a specific failure. On 2026-11-30 tools/liveiso/verify.py
+# shipped with a SyntaxError — a duplicated `timeout=300,` added by the very
+# commit that was adding timeout guards — and ./tools/run_all_tests.sh reported
+# "32 passed, 0 failed" on that tree, because liveiso is excluded from the
+# suite. Nothing ran on push. Nothing ran on a pull request. The only thing
+# between a file that would not parse and the default branch was memory.
+#
+# The matrix is not decoration. The same commit gives different numbers on
+# different machines, so "N suites pass" means nothing without an environment
+# attached. Every run prints the one it had.
+name: checks
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    name: suite (py${{ matrix.python }}, deps=${{ matrix.deps }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python: "3.11", deps: "full" }
+          - { python: "3.13", deps: "full" }
+          # Not a smoke test: this is the environment a newcomer actually has,
+          # and it is how we find out which suites quietly need a package that
+          # nothing documents. Allowed to fail; never allowed to go unmeasured.
+          - { python: "3.13", deps: "bare" }
+    continue-on-error: ${{ matrix.deps == 'bare' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install what the README names
+        if: matrix.deps == 'full'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install astropy numpy sympy scipy cryptography pyyaml
+
+      - name: Name the environment, because the numbers depend on it
+        run: |
+          python -V
+          uname -srm
+          python - <<'PY'
+          import importlib
+          for m in ("astropy", "numpy", "sympy", "scipy", "cryptography", "yaml"):
+              try:
+                  importlib.import_module(m)
+                  print(f"  {m}: present")
+              except ImportError:
+                  print(f"  {m}: ABSENT")
+          PY
+
+      - name: Every Python file parses
+        run: python3 -I tools/compilecheck.py .
+
+      - name: The compile check can itself fail
+        run: python3 -I tools/compilecheck.py --selftest
+
+      - name: Failure exits are real
+        run: python3 -I tools/exitcheck.py
+
+      - name: The suite
+        run: ./tools/run_all_tests.sh
+
+      - name: Published claims match what the tools print
+        if: matrix.deps == 'full'
+        run: python3 -I tools/claimcheck.py
+
+      - name: Skill frontmatter
+        if: matrix.deps == 'full'
+        run: python3 -I tools/skillcheck.py skills/
+
+  mutation:
+    name: the tests can fail
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          python -m pip install --upgrade pip
+          python -m pip install astropy numpy sympy scipy cryptography pyyaml
+
+      # A suite that cannot fail proves nothing, and this project has shipped
+      # four tests that passed on mutated code. So the build breaks things on
+      # purpose and requires the suite to notice. A surviving mutation fails
+      # the run: a green suite over a broken tree is the thing being guarded
+      # against, and it is exactly what happened on 2026-11-30.
+      - name: Twelve defects this project actually had
+        run: python3 -I tools/mutate.py --check

@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Break things on purpose and demand that the suite notices.
+
+A suite that cannot fail proves nothing. This repository has shipped four
+tests that passed on mutated code — three of them asserting that a NAME
+appeared in the source rather than that the behaviour held — and on
+2026-11-30 it reported "32 passed, 0 failed" on a tree containing a Python
+file that would not parse. Green is not evidence. Green on a tree that was
+deliberately broken is.
+
+Each entry below is a real defect this project actually had, reduced to the
+smallest edit that reproduces it. For each one the harness applies the edit,
+runs ONLY the suite that is supposed to catch it, and requires a non-zero
+exit. A mutation that survives is a hole in the suite, and the run fails.
+
+The control matters as much: an unmutated tree must pass the same commands.
+Without it, a harness that reported every mutation as caught because the
+command was broken all along would look perfect.
+
+  python3 -I tools/mutate.py --check     # CI
+  python3 -I tools/mutate.py --list
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# label, file, old text, new text, the command that must then FAIL
+MUTATIONS = [
+    ("a file that does not parse is not reported",
+     "tools/zalos/deskdata.py",
+     "import argparse", "import argparse\ndef (:",
+     ["tools/compilecheck.py", "."]),
+
+    # The fifth class, in the tool it was found in: the check printed FAIL and
+    # exited 0, so the runner recorded a failing environment proof as a passing
+    # suite.
+    #
+    # The first version of this mutation changed `sys.exit(1)` to `sys.exit(0)`
+    # and SURVIVED — correctly, and the reason is worth keeping. On a healthy
+    # tree every check passes, so the failure exit is never reached and editing
+    # it changes nothing observable. A mutation on a branch that does not
+    # execute tests nothing. To see the exit code matter, the check has to fail
+    # first, so this mutation does both: it breaks the reference value AND
+    # removes the failure exit. If the suite stays green with a wrong
+    # Schwarzschild radius, the fifth class is back.
+    ("a FAIL that exits 0 (the fifth class)",
+     "tools/awaken_check.py",
+     'chk("Schwarzschild radius, Sun", rs, 2.953, 1e-3, " km")',
+     'chk("Schwarzschild radius, Sun", rs, 9.999, 1e-3, " km")\n'
+     'import sys as _s; _s.exit = lambda *a, **k: None',
+     ["tools/exitcheck.py"]),
+
+    ("the judge's threshold is unguarded",
+     "tools/bench.py",
+     "elif p > 0.05:", "elif p > 0.95:",
+     ["tools/bench/test_bench.py"]),
+
+    ("a candidate may omit a frozen baseline case",
+     "tools/bench.py",
+     "    elif dropped_from_baseline:", "    elif False and dropped_from_baseline:",
+     ["tools/bench/test_bench.py"]),
+
+    ("withdrawing scored cells reads as an improvement",
+     "tools/bench.py",
+     "    elif withdrawn_cells:", "    elif False and withdrawn_cells:",
+     ["tools/bench/test_bench.py"]),
+
+    ("the noise floor is hard-coded instead of derived",
+     "tools/bench.py",
+     "MIN_EFFECT = 1.0 / len(CRITERIA)", "MIN_EFFECT = 0.01",
+     ["tools/bench/test_bench.py"]),
+
+    ("a resolution can be written twice",
+     "tools/zalos/ledger.py",
+     "WHERE id=? AND outcome IS NULL", "WHERE id=?",
+     ["tools/zalos/test_zalos.py"]),
+
+    ("a parent cycle hides the budget cap",
+     "tools/orchestra.py",
+     "    roots = [t for t in by_id.values() if not t.get(\"parent\")]",
+     "    roots = []",
+     ["tools/autogenesis/test_autogenesis.py"]),
+
+    ("a stop during synthesis still records a DECISION",
+     "tools/zalos/zal.py",
+     "            # re-checked AFTER the synthesis call, not only before it\n            if not halted():",
+     "            if True:",
+     ["tools/zalos/test_zalos.py"]),
+
+    ("an empty database looks like a working desktop",
+     "tools/zalos/deskdata.py",
+     '"empty": not missions,', '"empty": False,',
+     ["tools/zalos/deskdata.py", "--selftest"]),
+
+    ("the render marker prints on an empty model",
+     "tools/zalos/deskmarker.py",
+     '    if v["empty"]:', "    if False:",
+     ["tools/zalos/deskmarker.py", "--selftest"]),
+
+    # Renaming a label was the first version of this mutation and it SURVIVED,
+    # correctly: the count is of `run ` lines, so a rename changes nothing and
+    # the mutation was wrong, not the check. Removing a suite is the real
+    # drift, and the published figures must then disagree with the runner.
+    ("the suite count drifts from what is published",
+     "tools/run_all_tests.sh",
+     'run "desktop data layer"', '# removed: run "desktop data layer"',
+     ["tools/claimcheck.py", "--only", "counts"]),
+]
+
+
+def run(cmd, cwd):
+    """A command is a Python module by default; prefix "sh:" to run it as is."""
+    argv = cmd[1:] if cmd and cmd[0] == "sh:" else [sys.executable, "-I"] + cmd
+    return subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
+                          timeout=1800)
+
+
+def check(only=None) -> int:
+    work = tempfile.mkdtemp(prefix="mutate-")
+    tree = os.path.join(work, "tree")
+    shutil.copytree(ROOT, tree, ignore=shutil.ignore_patterns(
+        ".git", "__pycache__", "*.pyc", "node_modules"))
+
+    survivors, broken, n = [], [], 0
+    print("control: the unmutated tree must pass every command below")
+    seen = []
+    for label, path, old, new, cmd in MUTATIONS:
+        if only and only not in label:
+            continue
+        key = tuple(cmd)
+        if key in seen:
+            continue
+        seen.append(key)
+        r = run(cmd, tree)
+        state = "ok" if r.returncode == 0 else "ALREADY FAILING"
+        if r.returncode != 0:
+            broken.append(" ".join(cmd))
+        print(f"  {state:15s} {' '.join(cmd)}")
+    if broken:
+        print("\nthe control failed: these commands do not pass on a clean tree,")
+        print("so nothing below would mean anything. Fix them first:")
+        for b in broken:
+            print(f"  {b}")
+        return 1
+
+    print("\nmutations, each of which the suite must catch")
+    for label, path, old, new, cmd in MUTATIONS:
+        if only and only not in label:
+            continue
+        n += 1
+        full = os.path.join(tree, path)
+        original = open(full, encoding="utf-8").read()
+        if old not in original:
+            print(f"  STALE   {label}")
+            print(f"          the text this mutation edits is gone from {path};")
+            print(f"          the defect may be fixed differently now — update me")
+            survivors.append(label)
+            continue
+        open(full, "w", encoding="utf-8").write(original.replace(old, new, 1))
+        try:
+            r = run(cmd, tree)
+            caught = r.returncode != 0
+            print(f"  {'caught ' if caught else 'SURVIVED'} {label}")
+            if not caught:
+                print(f"          `{' '.join(cmd)}` still exits 0 with this edit in place")
+                survivors.append(label)
+        finally:
+            open(full, "w", encoding="utf-8").write(original)
+
+    print()
+    print(f"{n - len(survivors)}/{n} mutations caught")
+    if survivors:
+        print("\nA surviving mutation is a hole in the suite, not a passing build.")
+        return 1
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--only", help="run only mutations whose label contains this")
+    a = ap.parse_args()
+    if a.list:
+        for label, path, _, _, cmd in MUTATIONS:
+            print(f"{label}\n    {path}  ->  {' '.join(cmd)}")
+        return 0
+    return check(a.only)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""The serial-console marker that makes a graphical boot checkable.
+
+A GUI has no external oracle. `systemctl is-active` says a service started;
+it does not say a human can see anything. A test that asserts a window exists
+is the presence-instead-of-behaviour trap with a compositor attached, and that
+trap has caught this project four times in two days.
+
+So the desktop earns an oracle the same way the text image already has one.
+`tools/liveiso/verify.py` boots the ISO in QEMU and reads the serial console
+for a fixed string. ZAL Desk prints ITS marker the same way, and the marker is
+only printed when two things are both true:
+
+  1. the window actually rendered a frame — Qt's `frameSwapped`, not
+     `Component.onCompleted`, which fires on a component that has been built
+     and never drawn; and
+  2. the model it rendered held the seeded mission, named in the marker.
+
+Condition 2 is the one that matters, and the council agreed on it: a marker
+that prints on an empty model is a marker that prints on anything. So this
+module refuses to produce one unless the data matches the seed, and says why.
+
+The QML side calls `marker_for(db)` once, on the first `frameSwapped`, and
+writes the result to the serial device. The refusal path is deliberately a
+DIFFERENT string, never silence: a boot test that cannot tell "did not render"
+from "rendered nothing" is a test with fewer states than its subject.
+
+  python3 -I tools/zalos/deskmarker.py --db /tmp/x.sqlite
+  python3 -I tools/zalos/deskmarker.py --db /tmp/x.sqlite --write /dev/ttyS0
+  python3 -I tools/zalos/deskmarker.py --selftest
+"""
+import argparse
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+OK_PREFIX = "ZAL-DESK-RENDERED"
+BAD_PREFIX = "ZAL-DESK-NO-DATA"
+
+
+def marker_for(db, rendered=True):
+    """The string to print, and whether it counts as success.
+
+    `rendered` is passed by the caller from Qt's frameSwapped. It is an
+    argument rather than something inferred here, because this module cannot
+    see a screen and must not pretend to: the honest division is that Qt
+    reports the frame and this reports the data.
+    """
+    import deskdata
+    import deskseed
+
+    if not rendered:
+        return f"{BAD_PREFIX} reason=no-frame", False
+
+    v = deskdata.overview(db)
+    if not v["db_exists"]:
+        return f"{BAD_PREFIX} reason=db-missing db={os.path.basename(db)}", False
+    if v["empty"]:
+        return f"{BAD_PREFIX} reason=no-missions", False
+
+    want = deskseed.EXPECTED
+    m = next((x for x in v["mission_list"] if x["mission"] == want["mission"]), None)
+    if m is None:
+        return (f"{BAD_PREFIX} reason=seeded-mission-absent "
+                f"saw={v['missions']}"), False
+    if m["proposals"] != want["proposals"]:
+        return (f"{BAD_PREFIX} reason=wrong-proposal-count "
+                f"want={want['proposals']} saw={m['proposals']}"), False
+    if m["goal"] != want["goal"]:
+        return f"{BAD_PREFIX} reason=wrong-goal", False
+    if m["integrity"] != "ok":
+        return f"{BAD_PREFIX} reason=integrity:{m['integrity']}", False
+
+    return (f"{OK_PREFIX} mission={m['mission']} "
+            f"proposals={m['proposals']}"), True
+
+
+def selftest() -> int:
+    import tempfile
+    import sqlite3
+    import deskseed
+    ok = []
+
+    def check(name, cond):
+        ok.append(bool(cond)); print(f"  {'PASS' if cond else 'FAIL'}  {name}")
+
+    d = tempfile.mkdtemp()
+
+    good = os.path.join(d, "seed.sqlite")
+    deskseed.seed(good)
+    s, won = marker_for(good)
+    check("a seeded database produces the success marker", won)
+    check("and the marker names the mission, so a reader can check it",
+          deskseed.MISSION in s and s.startswith(OK_PREFIX))
+    check("the marker matches what deskseed.EXPECTED publishes",
+          s == deskseed.EXPECTED["marker"])
+
+    # --- the negative controls. These are the point of the module. ---
+    s, won = marker_for(good, rendered=False)
+    check("no frame means no success marker", not won and "no-frame" in s)
+    check("and a refusal is a string, not silence", s.startswith(BAD_PREFIX))
+
+    empty = os.path.join(d, "empty.sqlite")
+    sqlite3.connect(empty).execute(
+        "CREATE TABLE messages(id TEXT PRIMARY KEY, mission TEXT, data TEXT)")
+    s, won = marker_for(empty)
+    check("an EMPTY database never produces the success marker",
+          not won and "no-missions" in s)
+
+    s, won = marker_for(os.path.join(d, "absent.sqlite"))
+    check("a missing database is refused, and named as missing",
+          not won and "db-missing" in s)
+
+    other = os.path.join(d, "other.sqlite")
+    import zal
+    zal.run("some unrelated goal", zal.Memory(other), zal.Model("demo"),
+            agents=1, workers=1)
+    s, won = marker_for(other)
+    check("a DIFFERENT mission does not satisfy the seeded marker",
+          not won and "seeded-mission-absent" in s)
+
+    corrupt = os.path.join(d, "corrupt.sqlite")
+    deskseed.seed(corrupt, corrupt=True)
+    s, won = marker_for(corrupt)
+    check("a corrupt row does not break a seed that is otherwise intact", won)
+
+    # a seed with a message removed: the count check must notice
+    short = os.path.join(d, "short.sqlite")
+    deskseed.seed(short)
+    con = sqlite3.connect(short)
+    with con:
+        con.execute("DELETE FROM messages WHERE data LIKE '%PROPOSE%'")
+    con.close()
+    s, won = marker_for(short)
+    check("a seed missing its proposal is refused, with both numbers shown",
+          not won and "wrong-proposal-count" in s and "want=1" in s)
+
+    print()
+    good_n = sum(ok)
+    print(f"{good_n}/{len(ok)} marker properties verified")
+    return 0 if good_n == len(ok) else 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--db", default="/var/lib/zal/anushe.sqlite")
+    ap.add_argument("--write", help="also append the marker to this device or file")
+    ap.add_argument("--no-frame", action="store_true",
+                    help="report that no frame was rendered")
+    ap.add_argument("--selftest", action="store_true")
+    a = ap.parse_args()
+    if a.selftest:
+        return selftest()
+    s, won = marker_for(a.db, rendered=not a.no_frame)
+    print(s)
+    if a.write:
+        try:
+            with open(a.write, "a", encoding="utf-8") as fh:
+                fh.write(s + "\n")
+        except OSError as e:
+            print(f"{BAD_PREFIX} reason=write-failed:{type(e).__name__}",
+                  file=sys.stderr)
+            return 1
+    return 0 if won else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

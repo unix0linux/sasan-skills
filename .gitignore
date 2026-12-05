@@ -12,3 +12,5 @@ tools/usage/usage.db-shm
 tools/outsider/exchanges.db-wal
 tools/outsider/exchanges.db-shm
 tools/outsider/debate-t.md
+tools/livechat/STOP
+tools/livechat/chat-*.md

@@ -9,7 +9,7 @@ track record scored by Brier, not by how convincing it sounded.
   python3 zal.py --history MISSION_ID
   python3 zal.py --scoreboard | --calibration
 """
-import argparse, concurrent.futures, json, sqlite3, sys, urllib.request, uuid
+import argparse, concurrent.futures, datetime as _dt, json, sqlite3, sys, urllib.request, uuid
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))          # ledger
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))      # tools/asha.py
@@ -78,7 +78,30 @@ def run(goal, mem, model, agents=3, workers=2, stop=None, confidence=None):
     if not 1 <= agents <= 1000 or not 1 <= workers <= 8: raise ValueError("agent or worker limit")
     mission = uuid.uuid4().hex
     stop = Path(stop) if stop else None
-    halted = lambda: stop is not None and stop.exists()
+    # A stop REQUEST and a stop CONFIRMATION are two different facts, and only
+    # the second was ever recorded. The stop file existing was the whole trace
+    # of the request: no time, no event, nothing in the log. So a reader could
+    # not tell "the user asked and the run is still winding down" from "nothing
+    # was asked", and a UI showing one word for both would reproduce the fifth
+    # class on screen — a channel with fewer states than the result.
+    #
+    # The request is recorded as an UPDATE, not a STOP, on purpose: STOP stays
+    # the terminal event, so the "exactly one terminal message" invariant is
+    # untouched. Emitted once, however many times halted() is called.
+    _stop_seen = {"at": None}
+
+    def halted():
+        if stop is None or not stop.exists():
+            return False
+        if _stop_seen["at"] is None:
+            _stop_seen["at"] = _dt.datetime.now(_dt.timezone.utc).isoformat()
+            try:
+                mem.emit(mission, "ZAL", "SIMORGH", "UPDATE",
+                         {"stop_requested": True, "at": _stop_seen["at"]})
+            except Exception:
+                pass          # a stop must never fail because its record did
+        return True
+
     mem.emit(mission, "ZAL", "SIMORGH", "TASK",
              {"goal": goal, "agents": agents, "workers": workers, "mode": model.name})
     results, errors, preds = [], [], []
@@ -104,25 +127,71 @@ def run(goal, mem, model, agents=3, workers=2, stop=None, confidence=None):
                         preds.append(pid)
                 except Exception as e:
                     errors.append(f"{name}: {e}")
-                    mem.emit(mission, name, "ZAL", "RESULT", {"error": str(e)})
-    if halted() or not results:
-        status = "stopped" if halted() else "failed"
-        final = "No final synthesis."
-        mem.emit(mission, "ZAL", "SIMORGH", "STOP", {"status": status})
-    else:
+                    # The failure itself is the evidence. Without this argument
+                    # emit() raised "RESULT without evidence" from inside the
+                    # handler, so an Ollama connection refusal — or any model
+                    # failure at all — surfaced as an uncaught ValueError with
+                    # no mention of the real cause. The handler that records a
+                    # failure must not be able to fail.
+                    try:
+                        mem.emit(mission, name, "ZAL", "RESULT", {"error": str(e)},
+                                 evidence=[f"exception:{type(e).__name__}"])
+                    except Exception as inner:
+                        errors.append(f"{name}: could not record the failure: {inner}")
+    # Every mission ends with EXACTLY ONE terminal message, STOP or DECISION,
+    # and never neither. Two defects were reported here and both are real:
+    #
+    #   * The old `if halted()` before the synthesis call was a check-then-act
+    #     race. A stop arriving WHILE `model.ask("AHURA: synthesis", ...)` was
+    #     in flight — which is the long call, and so the likely moment — left
+    #     the DECISION to be emitted anyway, so a mission that was stopped
+    #     still recorded a decision. It is re-checked after the call now.
+    #   * The "stopped before synthesis" branch set a status and emitted
+    #     nothing at all, so that mission had no terminal event in the message
+    #     log. The log was the only record, and it did not say the mission had
+    #     ended.
+    #
+    # The results of agents that did succeed are kept in every path: `results`
+    # is never discarded on the way out, and `completed` counts it.
+    decision = None
+    if results and not halted():
         sample = json.dumps(results[:12], ensure_ascii=False)[:18000]
         critique = model.ask("DAD: independent critique", f"Goal: {goal}\nUnverified proposals: {sample}")
         mem.emit(mission, "DAD", "SIMORGH", "CHALLENGE", {"critique": critique}, evidence=["proposals"])
-        if halted():
-            status, final = "stopped", "Stopped before synthesis."
-        else:
+        if not halted():
             final = model.ask("AHURA: synthesis", f"Goal: {goal}\nProposals: {sample}\nCritique: {critique}\n"
                               "Return a deliverable or plan, unresolved gaps, tests and next steps. No invented evidence.")
-            status = "demo" if model.name == "demo" else ("partial" if errors or len(results) > 12 else "unverified")
-            mem.emit(mission, "AHURA", "ZAL", "DECISION",
-                     {"status": status, "result": final, "reviewed_proposals": min(12, len(results))},
-                     evidence=["proposals", "critique"])
+            # re-checked AFTER the synthesis call, not only before it
+            if not halted():
+                status = "demo" if model.name == "demo" else ("partial" if errors or len(results) > 12 else "unverified")
+                decision = {"status": status, "result": final,
+                            "reviewed_proposals": min(12, len(results))}
+
+    if decision is not None:
+        final = decision["result"]; status = decision["status"]
+        mem.emit(mission, "AHURA", "ZAL", "DECISION", decision,
+                 evidence=["proposals", "critique"])
+    else:
+        status = "stopped" if halted() else "failed"
+        final = ("Stopped; the results of the agents that completed are kept."
+                 if halted() else "No final synthesis.")
+        mem.emit(mission, "ZAL", "SIMORGH", "STOP",
+                 {"status": status, "completed": len(results)})
+    # `status` used to carry two unrelated facts in one string: WHICH MODEL ran
+    # ("demo") and WHETHER ANYTHING WENT WRONG ("partial"). A demo run with
+    # three failed agents and a demo run with none were both "demo", and a real
+    # run with failures was "partial" with no way to ask which. One field
+    # cannot answer two questions, which is the fifth class in miniature. They
+    # are separate now, and `status` is kept so nothing that reads it breaks.
     return dict(mission=mission, status=status, goal=goal, completed=len(results),
+                mode=model.name,
+                run_health=("stopped" if status == "stopped" else
+                            "failed" if status == "failed" else
+                            "errors" if errors else "clean"),
+                agents_failed=len(errors),
+                stop_requested_at=_stop_seen["at"],
+                evidence_grade=("demo — not research" if model.name == "demo"
+                                else "unverified"),
                 errors=errors, predictions=preds, result=final)
 
 def main():

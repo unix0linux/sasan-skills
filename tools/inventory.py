@@ -51,6 +51,11 @@ def main():
     print(f"\n{tot} components | verified {ver} | implemented {imp} | design only {des}")
     print(f"{len(tools)} tool files, {len(tests)} test files, {assertions} assertions")
     print(f"ratio of design-only components: {des/tot:.0%}")
+    # Returning 0 regardless meant an inventory of a repository with zero
+    # tools — "ratio of design-only components: 100%" — was a passing suite.
+    if tot == 0 or des == tot:
+        print("every component is design-only, or there are none at all", file=sys.stderr)
+        return 1
     return 0
 
 if __name__ == "__main__": sys.exit(main())

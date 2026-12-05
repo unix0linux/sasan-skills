@@ -1,7 +1,7 @@
 import unittest, sys, os, tempfile, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import javidan2 as J
-from cryptography.exceptions import InvalidSignature
+from cryptography.exceptions import InvalidSignature, InvalidTag
 PW = b"correct-horse-battery"; PW2 = b"another-long-password"
 
 class T(unittest.TestCase):
@@ -61,6 +61,36 @@ class T(unittest.TestCase):
         checks, info = J.verify(old, PW, self.v, self.src)
         self.assertEqual(info["format"], "ZJV1")
         self.assertTrue(any("unsigned" in n and not ok for n, ok in checks))
+    # The salt and the nonce sit in the header, which the signature also covers,
+    # so flipping a bit there is caught by the signature and tells us nothing
+    # about whether AES-GCM binds them. To test the binding itself, the header
+    # is tampered with and then RE-SIGNED with the real vault key, so the
+    # signature passes and only the AEAD can object. These two cases were
+    # claimed as verified by skills/zal-javidan and had no test at all.
+    def _resigned(self, index, name):
+        """Flip one bit at `index`, then re-sign with the real vault key so the
+        signature check passes and only AES-GCM's AAD binding can object."""
+        priv = J._load_private(self.v, PW)
+        siglen = len(priv.sign(b"probe"))
+        b = bytearray(open(self.bak, "rb").read())
+        b[index] ^= 1
+        hdr_ct = bytes(b[:len(b) - siglen])
+        open(self.p(name), "wb").write(hdr_ct + priv.sign(hdr_ct))
+        return self.p(name)
+
+    # assertRaises(Exception) is not enough here: with a stale signature these
+    # would pass on InvalidSignature and say nothing about AES-GCM. InvalidTag
+    # is the only outcome that shows the AEAD itself rejected the header.
+    def test_tampered_salt_rejected_even_when_resigned(self):
+        bad = self._resigned(len(J.MAGIC2), "salt_tampered.zjv")
+        with self.assertRaises(InvalidTag):
+            J.restore(bad, self.p("x_salt"), PW, self.v)
+
+    def test_tampered_nonce_rejected_even_when_resigned(self):
+        bad = self._resigned(len(J.MAGIC2) + J.SALT, "nonce_tampered.zjv")
+        with self.assertRaises(InvalidTag):
+            J.restore(bad, self.p("x_nonce"), PW, self.v)
+
     def test_verify_does_not_write_next_to_source(self):
         before = set(os.listdir(self.d)); J.verify(self.bak, PW, self.v, self.src)
         self.assertEqual(before, set(os.listdir(self.d)))

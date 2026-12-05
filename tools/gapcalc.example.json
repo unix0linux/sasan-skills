@@ -1,0 +1,10 @@
+{
+  "goal": "A reusable orbital launcher that flies again within 24 hours",
+  "requirements": [
+    {"axis": "turnaround time",        "need": 24,     "have": 720,    "unit": "hours",   "higher_is_better": false},
+    {"axis": "engine restarts before overhaul", "need": 50, "have": 10, "unit": "flights", "higher_is_better": true},
+    {"axis": "payload to LEO",         "need": 15000,  "have": 22000,  "unit": "kg",      "higher_is_better": true},
+    {"axis": "cost per kg to LEO",     "need": 200,    "have": 1500,   "unit": "USD/kg",  "higher_is_better": false},
+    {"axis": "thermal protection reuse","need": 50,    "have": 2,      "unit": "flights", "higher_is_better": true}
+  ]
+}

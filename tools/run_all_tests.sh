@@ -17,6 +17,7 @@ run() {
 echo "ZAL-TEST-SUITE"
 echo "------------------------------------------"
 run "environment (awaken_check)"   $PY -I tools/awaken_check.py
+run "failure exits are real"         $PY -I tools/exitcheck.py
 run "published figures (space)"    $PY -I tools/space_check.py
 run "topic matching"               $PY -I tools/topicmatch.py --selftest
 run "ASHA protocol"                $PY -I tools/asha.py --selftest
@@ -28,6 +29,9 @@ run "source search"                $PY -I tools/srcsearch.py --selftest
 run "claim vs tool output"         $PY -I tools/claimcheck.py --selftest
 run "self-usage forecast"          $PY -I tools/usagepredict.py selftest
 run "outside-model bridge"         $PY -I tools/outsider.py selftest
+run "claim count regression"       $PY -I tools/claimcheck/test_claimcheck.py
+run "live two-model chat"          $PY -I tools/livechat.py selftest
+run "guards (timeouts, budgets, stops)" $PY -I tools/guards/test_guards.py
 run "JAVIDAN backup + recovery"    $PY -I tools/javidan/test_javidan2.py
 run "ZAL OS runtime + ledger"      $PY -I tools/zalos/test_zalos.py
 run "Persian text linter"          $PY -I tools/persian_lint.py --selftest
@@ -44,6 +48,11 @@ run "materials and quantum values" $PY -I tools/matcheck.py
 run "team generator"               $PY -I tools/teamgen.py --selftest
 run "skills in this repository"    $PY -I tools/skillcheck.py skills
 run "organ coverage"               $PY -I tools/organ_audit.py .
+run "desktop data layer"             $PY -I tools/zalos/deskdata.py --selftest
+run "desktop seed (known mission)"   $PY -I tools/zalos/deskseed.py --selftest
+run "desktop render marker"          $PY -I tools/zalos/deskmarker.py --selftest
+run "every file compiles"            $PY -I tools/compilecheck.py .
+run "compile check can fail"         $PY -I tools/compilecheck.py --selftest
 run "project inventory"            $PY -I tools/inventory.py .
 echo "------------------------------------------"
 echo "$pass passed, $fail failed"

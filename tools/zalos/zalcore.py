@@ -9,6 +9,7 @@ step as an ASHA message in ANUSHE. It never claims an organ it does not have.
   python3 zalcore.py --mission "goal"   one non-interactive mission
 """
 import argparse, json, os, shutil, subprocess, sys, uuid
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent          # tools/zalos/ in the repository
@@ -21,28 +22,72 @@ def tool(name):
         if p.exists(): return p
     return None
 
-# organ -> (tool file, what it does, is it verified)
+# organ -> (tool file, what it does, how its evidence is DERIVED)
+#
+# Nothing here is a written-down number. Every count printed beside an organ is
+# either counted out of the test file at the moment of printing, or replaced by
+# the command that produces it. An earlier version of this file carried string
+# literals ("12/15 endpoints") and claimed to report "what is really here" —
+# one of those literals was a figure sasan-world-libraries had already retired,
+# and the live tool returned a different one. Numbers that are typed cannot go
+# stale quietly, so they are no longer typed.
 ORGANS = {
-    "AHURA":     (None,              "core command and routing",                 "this process"),
-    "ASHA":      ("asha.py",         "agent language and message validation",    "15 protocol cases"),
-    "SIMORGH":   ("zalos/zal.py",    "multi-agent missions with a track record", "18 tests"),
-    "ANUSHE":    ("zalos/ledger.py", "durable memory and calibrated predictions","18 tests"),
-    "JAVIDAN":   ("javidan/javidan2.py",      "identity, signed backup, recovery test",   "15 tests"),
-    "FARSHGARD": ("bench.py",        "measured evolution, adopt only if proven", "12 tests"),
-    "DAD":       ("orchestra.py",    "authority, budget and task-graph limits",  "22 tests"),
-    "KAVEH":     ("kaveh.py",        "anatomy of binaries and systems",          "12 tests"),
-    "JAMSHID":   ("liveiso/verify.py","image and tool factory",                  "8 image checks"),
-    "ARASH":     ("libcheck.py",     "research sources, verified by calling them","12/15 endpoints"),
-    "KAYHAN":    ("space_check.py",  "physical and engineering simulation",      "7/7 figures"),
+    "AHURA":     (None,                  "core command and routing",                  ("self", None)),
+    "ASHA":      ("asha.py",             "agent language and message validation",     ("run", "asha.py --selftest")),
+    "SIMORGH":   ("zalos/zal.py",        "multi-agent missions with a track record",  ("tests", "zalos/test_zalos.py:OSTests")),
+    "ANUSHE":    ("zalos/ledger.py",     "durable memory and calibrated predictions", ("tests", "zalos/test_zalos.py:LedgerTests")),
+    "JAVIDAN":   ("javidan/javidan2.py", "identity, signed backup, recovery test",    ("tests", "javidan/test_javidan2.py")),
+    "FARSHGARD": ("bench.py",            "measured evolution, adopt only if proven",  ("tests", "bench/test_bench.py")),
+    "DAD":       ("orchestra.py",        "authority, budget and task-graph limits",   ("tests", "autogenesis/test_autogenesis.py")),
+    "KAVEH":     ("kaveh.py",            "anatomy of binaries and systems",           ("tests", "kaveh_t/test_kaveh.py")),
+    "JAMSHID":   ("liveiso/verify.py",   "image and tool factory",                    ("run", "liveiso/verify.py --mode min")),
+    "ARASH":     ("libcheck.py",         "research sources, verified by calling them",("run", "libcheck.py   (needs the network)")),
+    "KAYHAN":    ("space_check.py",      "physical and engineering simulation",       ("run", "space_check.py --selftest")),
 }
+
+def _count_tests(spec):
+    """Count test methods in a test file, now, by loading it. Returns None if
+    it cannot be counted — never a guess and never a remembered number."""
+    import importlib.util, unittest
+    fname, _, cls = spec.partition(":")
+    f = tool(fname) or tool(Path(fname).name)
+    if f is None:
+        return None
+    try:
+        sys.path.insert(0, str(f.parent))
+        sp = importlib.util.spec_from_file_location("_zc_" + f.stem, f)
+        m = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(m)
+        ldr = unittest.TestLoader()
+        if cls:
+            if not hasattr(m, cls):
+                return None
+            return len(ldr.getTestCaseNames(getattr(m, cls)))
+        return ldr.loadTestsFromModule(m).countTestCases()
+    except Exception:
+        return None
+    finally:
+        if str(f.parent) in sys.path:
+            sys.path.remove(str(f.parent))
+
+def _evidence(kind, arg):
+    if kind == "self":
+        return "this process"
+    if kind == "tests":
+        n = _count_tests(arg)
+        where = arg.replace(":", " / ")
+        return f"{n} tests, counted now in {where}" if n is not None \
+               else f"not counted — {where} did not load"
+    return f"run it yourself: python3 -I tools/{arg}"
 
 def status():
     rows = []
-    for organ, (f, what, ev) in ORGANS.items():
+    for organ, (f, what, spec) in ORGANS.items():
         if f is None:
-            rows.append((organ, "ACTIVE", what, ev)); continue
+            rows.append((organ, "ACTIVE", what, _evidence(*spec))); continue
         p = tool(f) or tool(Path(f).name)
-        rows.append((organ, "ACTIVE" if p else "ABSENT", what, ev if p else "not installed"))
+        rows.append((organ, "ACTIVE" if p else "ABSENT", what,
+                     _evidence(*spec) if p else "not installed"))
     w = max(len(r[0]) for r in rows)
     print("ZAL OS — organ status (what is really here, not what is described)")
     print("-" * 78)

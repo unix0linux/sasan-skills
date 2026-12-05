@@ -1,0 +1,12 @@
+{
+  "mission": "2be8ae8f6abf46a98d3febfb9f6a34fc",
+  "status": "failed",
+  "goal": "test the failure path",
+  "completed": 0,
+  "errors": [
+    "agent-0001: <urlopen error [Errno 111] Connection refused>",
+    "agent-0002: <urlopen error [Errno 111] Connection refused>"
+  ],
+  "predictions": [],
+  "result": "No final synthesis."
+}

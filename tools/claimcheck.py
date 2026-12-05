@@ -128,31 +128,148 @@ def check_endpoints() -> dict:
             "ok": ok, "detail": detail}
 
 
-# --- check 2: every published suite count --------------------------------
+# --- check 2: every published suite count, found rather than enumerated -------
+#
+# SCOPE, stated because leaving it unstated is what produced the first defect.
+#
+# In scope: a claim about the TOTAL number of runnable test suites, in English
+# or Persian, with the number written as digits (ASCII, Persian-Indic or
+# Arabic-Indic) or as an English number-word, in either order:
+#     "30 test suites"            "Thirty runnable test suites"
+#     "test suites is 30"         "suites: 30"
+#     "با ۳۰ مجموعه‌ی آزمون"       "مجموعه‌های آزمون ۳۰ است"
+#
+# Out of scope, deliberately:
+#   - a subset ("run 2 selected test suites", "3 failing suites") — a number
+#     next to a suite-word is not always a claim about the total;
+#   - any other published number: organ counts, endpoint counts, skill counts.
+#     Those drift the same way and nothing here tests them.
+#   - a number and a suite-word more than ~24 characters apart, or in separate
+#     sentences. A claim written that loosely will be missed.
+#
+# A line opts out only in writing, with claimcheck:historical. Silence is not
+# an exemption, and finding zero claims is a failure rather than a clean bill.
+
+# The old version listed three phrasings and matched none of the three stale
+# sites: "25 test suites" in README.md:11, "25 suites" in README.md:142 and
+# "۲۴ مجموعه‌ی آزمون" in PROFILE.md:16, the last written in Persian-Indic
+# digits. A checker that enumerates phrasings can only find the drift its
+# author already thought of. This one scans for any number next to a
+# suite-word, in either language, so a new phrasing fails by default.
+
+SUITE_FILES = ("README.md", "PROFILE.md", ".claude-plugin/plugin.json",
+               ".claude-plugin/marketplace.json")
+SUITE_GLOBS = ("skills/*/SKILL.md", "docs/*.md")
+
+FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}
+_ONES = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+         "six": 6, "seven": 7, "eight": 8, "nine": 9}
+# Generated rather than typed out: the hand-written list stopped at
+# thirty-five, so "Thirty-six runnable test suites" was not a claim as far as
+# the tool was concerned. A list that has to be extended by hand is a list that
+# will be wrong again.
+NUMBER_WORDS = {t: tv for t, tv in _TENS.items()}
+NUMBER_WORDS.update({f"{t}-{o}": tv + ov
+                     for t, tv in _TENS.items() for o, ov in _ONES.items()})
+NUMBER_WORDS.update({"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+                     "fourteen": 14, "fifteen": 15, "sixteen": 16,
+                     "seventeen": 17, "eighteen": 18, "nineteen": 19})
+
+# A number next to a suite-word is not always a claim about the total.
+# "Run 2 selected test suites while iterating" is an instruction about a
+# subset, and counting it as a total was a false positive. These words, between
+# the number and the suite-word, mark a subset rather than the whole.
+SUBSET = (r"selected|failing|passing|remaining|extra|additional|new|other|"
+          r"more|fewer|these|those|such|sample|example|of|from|out")
+
+# A number, then at most four words, then a suite-word. English and Persian.
+# \u06f0-\u06f9 and \u0660-\u0669 are the Persian and Arabic-Indic digits.
+# Alternatives longest-first, and each hyphenated form also allowed with a
+# space, so "Twenty one" is captured whole rather than "Twenty" alone.
+_WORDS = sorted({w for k in NUMBER_WORDS for w in (k, k.replace("-", " "))},
+                key=len, reverse=True)
+_EN_NUM = r"(?P<n>\d+|" + "|".join(_WORDS) + r")"
+# Form 1: the number comes first — "29 test suites", "Thirty-six runnable test
+# suites". A subset word between the two disqualifies it.
+# The subset check must cover EVERY word between the number and the suite-word,
+# not just the first: "2 locally selected test suites" slipped through because
+# only "locally" was tested. A negative lookahead per word position does that.
+_GAP = r"(?:(?!(?:" + SUBSET + r")\b)\w+[\s-]+){0,3}?"
+SUITE_EN = re.compile(
+    _EN_NUM + r"\s+" + _GAP + r"(?:runnable\s+)?(?:test\s+)?suites?\b", re.I)
+# Form 2: the number comes last — "The total number of test suites is 29".
+# Codex found that this, the plainest way to state a total, matched nothing.
+# `=` and `:` are not word characters, so a \b in front of them never matches
+# after a space: "Test suites = 29" found nothing. The symbols and the words
+# are now separate alternatives, each with the boundary it actually needs.
+SUITE_EN_AFTER = re.compile(
+    r"(?:runnable\s+)?(?:test\s+)?suites?\b[^.\n]{0,24}?"
+    r"(?:[=:]|\b(?:is|are|totals?|stands?\s+at|comes?\s+to)\b)\s*"
+    + _EN_NUM, re.I)
+_FA_NUM = r"(?P<n>[\d\u06f0-\u06f9\u0660-\u0669]+)"
+SUITE_FA = re.compile(_FA_NUM + r"\s+(?:\S+\s+){0,2}?مجموعه(?:\u200c?\u06cc)?\s+آزمون")
+# Persian states a total the other way round too: "شمار مجموعه‌های آزمون ۲۹ است".
+SUITE_FA_AFTER = re.compile(
+    r"مجموعه(?:\u200c?(?:ی|های))?\s+آزمون[^.\n]{0,20}?" + _FA_NUM)
+
+# A line may opt out, but only in writing. Silence is never an exemption.
+EXEMPT = "claimcheck:historical"
+
+
+def _value(tok: str) -> int | None:
+    t = tok.strip().translate(FA_DIGITS)
+    if t.isdigit():
+        return int(t)
+    # "Twenty one" is 21. Reading it as 20 was worse than missing it: a wrong
+    # number reported confidently is the one failure this tool must not have.
+    return NUMBER_WORDS.get(" ".join(tok.split()).lower().replace(" ", "-"))
+
+
+def suite_claims() -> list[tuple[str, int, str, int]]:
+    """Every (file, line number, text, number) that claims a suite count."""
+    import glob
+    paths = list(SUITE_FILES)
+    for g in SUITE_GLOBS:
+        paths += [os.path.relpath(x, ROOT) for x in sorted(glob.glob(os.path.join(ROOT, g)))]
+    found = []
+    for rel in paths:
+        full = os.path.join(ROOT, rel)
+        if not os.path.exists(full):
+            continue
+        with open(full, encoding="utf-8") as fh:
+            for i, line in enumerate(fh, 1):
+                if EXEMPT in line:
+                    continue
+                for rx in (SUITE_EN, SUITE_EN_AFTER, SUITE_FA, SUITE_FA_AFTER):
+                    for m in rx.finditer(line):
+                        v = _value(m.group("n"))
+                        if v is None:
+                            continue
+                        row = (rel, i, m.group(0).strip(), v)
+                        # two forms can match the same words; keep one per
+                        # (file, line, value) so a line is not reported twice
+                        if not any(r[0] == rel and r[1] == i and r[3] == v
+                                   for r in found):
+                            found.append(row)
+    return found
+
+
 def check_counts() -> dict:
     runner = read("tools/run_all_tests.sh")
     real = len(re.findall(r"^run\s+\"", runner, re.M))
-    sites = [
-        ("README.md", r"ZAL-TEST-SUITE:\s*(\d+)\s*suites"),
-        ("skills/zal-os/SKILL.md", r"ZAL-TEST-SUITE,\s*(\d+)\s*suites"),
-        # PROFILE.md is pasted by hand into the owner's GitHub profile repo,
-        # so a stale number here is published somewhere this repo cannot reach.
-        ("PROFILE.md", r"\*\*(\d+)\s+runnable test suites\*\*"),
-    ]
-    bad = []
-    for rel, pat in sites:
-        for found in re.findall(pat, read(rel)):
-            if int(found) != real:
-                bad.append(f"{rel} says {found}")
-    words = {"twenty-four": 24, "twenty-five": 25, "twenty-six": 26,
-             "twenty-seven": 27, "twenty-eight": 28, "twenty-nine": 29, "thirty": 30}
-    for rel in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"):
-        for w, n in words.items():
-            if re.search(w + r"\s+runnable\s+test\s+suites", read(rel), re.I) and n != real:
-                bad.append(f"{rel} says {w}")
-    return {"name": f"published suite count vs the {real} in run_all_tests.sh",
+    claims = suite_claims()
+    bad = [f"{rel}:{ln} says {val} ({txt!r})"
+           for rel, ln, txt, val in claims if val != real]
+    name = f"published suite count vs the {real} in run_all_tests.sh"
+    if not claims:
+        return {"name": name, "ok": False,
+                "detail": "found no suite-count claim anywhere, which means the "
+                          "scan is broken rather than that the repo is clean"}
+    return {"name": f"{name} ({len(claims)} claims found)",
             "ok": not bad,
-            "detail": "matches everywhere" if not bad else "; ".join(bad)}
+            "detail": "every claim matches" if not bad else "; ".join(bad)}
 
 
 # --- check 3: organ count claimed in prose vs what the tool reports -----------
@@ -170,20 +287,92 @@ def check_organs() -> dict:
             "ok": not bad, "detail": "matches" if not bad else "; ".join(bad)}
 
 
-# --- check 4: a skill may not claim a count without a tool that produces it ---
+# --- check 4: every N/M a skill publishes must come back out of the tool ---
+#
+# This check used to be close to vacuous. It read:
+#
+#     counts = re.findall(r"(\d+/\d+)[^.\n]{0,40}verified", body)
+#     if counts and not re.search(r"tools/[\w/]+\.(py|sh)", body):
+#         offenders.append(...)
+#
+# It failed only for a skill that claimed a count and named NO tool anywhere in
+# the file. Every count-claiming skill names a tool, so it passed by
+# construction, while its name — "no verified count without a tool that
+# produces it" — promised that the count had been traced to a producer. Four of
+# the findings that an outside audit later raised sat inside the space the name
+# implied was covered. The check now runs the tool and compares.
+#
+# Not every claim can be closed here, and the ones that cannot are reported as
+# such rather than silently passed: a tool that needs the network or root is
+# SKIPPED BY NAME, so the output says how much it did not check.
+NEEDS_NETWORK = ("libcheck.py", "srcsearch.py")
+NEEDS_ROOT = ("liveiso/verify.py",)
+SELFTEST_TIMEOUT = 120
+
+
+def _selftest_numbers(relpath: str):
+    """Run `<tool> --selftest` and return every N/M and every bare integer it
+    prints, or None if it could not be run. Never a remembered value."""
+    full = os.path.join(ROOT, "tools", relpath)
+    if not os.path.exists(full):
+        return None
+    try:
+        r = subprocess.run([sys.executable, "-I", full, "--selftest"],
+                           cwd=ROOT, capture_output=True, text=True,
+                           timeout=SELFTEST_TIMEOUT)
+    except Exception:
+        return None
+    out = (r.stdout or "") + (r.stderr or "")
+    pairs = {f"{x}/{y}" for x, y in re.findall(r"\b(\d+)\s*/\s*(\d+)\b", out)}
+    ints = {int(n) for n in re.findall(r"\b(\d+)\b", out)}
+    return pairs, ints, out
+
+
 def check_unsourced() -> dict:
-    offenders = []
+    offenders, skipped, closed = [], [], 0
     for d in sorted(os.listdir(os.path.join(ROOT, "skills"))):
         rel = f"skills/{d}/SKILL.md"
         if not os.path.exists(os.path.join(ROOT, rel)):
             continue
         body = read(rel)
-        counts = re.findall(r"\b(\d+\s*/\s*\d+)\b[^.\n]{0,40}verified", body)
-        if counts and not re.search(r"tools/[\w/]+\.(py|sh)", body):
-            offenders.append(f"{d} claims {counts[0]} and names no tool")
-    return {"name": "no verified count without a tool that produces it",
-            "ok": not offenders,
-            "detail": "clean" if not offenders else "; ".join(offenders)}
+        if EXEMPT in body:
+            continue
+        claims = re.findall(r"\b(\d+\s*/\s*\d+)\b[^.\n]{0,40}verified", body)
+        tools_named = re.findall(r"tools/([\w/]+\.(?:py|sh))", body)
+        if not claims:
+            continue
+        if not tools_named:
+            offenders.append(f"{d} claims {claims[0]} and names no tool")
+            continue
+        if any(t.endswith(n) for t in tools_named for n in NEEDS_NETWORK + NEEDS_ROOT):
+            skipped.append(f"{d} (needs network or root)")
+            continue
+        # a claim is closed if ANY tool the skill names prints that exact pair
+        for claim in claims:
+            want = claim.replace(" ", "")
+            got_any, ran_any = False, False
+            for t in dict.fromkeys(tools_named):
+                res = _selftest_numbers(t)
+                if res is None:
+                    continue
+                ran_any = True
+                if want in res[0]:
+                    got_any = True
+                    break
+            if not ran_any:
+                skipped.append(f"{d} ({claim}: no tool it names would run)")
+            elif got_any:
+                closed += 1
+            else:
+                offenders.append(f"{d} publishes {claim}, which none of "
+                                 f"{', '.join(sorted(set(tools_named)))} printed")
+    detail = f"{closed} claim(s) traced to a tool that printed them"
+    if skipped:
+        detail += f"; not closed here: {'; '.join(skipped)}"
+    if offenders:
+        detail = "; ".join(offenders) + " | " + detail
+    return {"name": "every published N/M re-derived by running the tool",
+            "ok": not offenders, "detail": detail}
 
 
 CHECKS = {"endpoints": check_endpoints, "counts": check_counts,
