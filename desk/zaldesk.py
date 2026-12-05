@@ -281,6 +281,11 @@ def main() -> int:
     from PyQt6.QtCore import QUrl, QTimer
     from PyQt6.QtGui import QGuiApplication
     from PyQt6.QtQml import QQmlApplicationEngine
+    # Not used by name, and not optional. PyQt wraps an object as the most
+    # derived class among the modules LOADED; without QtQuick the root window
+    # comes back as a plain QWindow, which has no frameSwapped signal, and the
+    # connect below raises before any marker is written.
+    from PyQt6 import QtQuick  # noqa: F401
 
     app = QGuiApplication(sys.argv)
     engine = QQmlApplicationEngine()

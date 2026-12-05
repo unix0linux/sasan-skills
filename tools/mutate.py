@@ -166,6 +166,16 @@ MUTATIONS = [
      '        parent in dirs and dirs[parent] == "zal",',
      '        True,',
      ["tools/liveiso/deskwiring.py", "--selftest"]),
+    # The desk shipped without PyQt6, and the only check on the app was that
+    # its FILE existed. Both halves, as they were:
+    ("the desk image drops the Qt binding its window imports",
+     "tools/liveiso/build_debian_live.sh",
+     ",python3-pyqt6.qtqml", "",
+     ["tools/liveiso/deskwiring.py", "--selftest"]),
+    ("the image check trusts the app's file instead of its imports",
+     "tools/liveiso/deskwiring.py",
+     "        bool(py) and not absent,", "        True,",
+     ["tools/liveiso/deskwiring.py", "--selftest"]),
     # And asked the HOST, a second time, what the image boots to: realpath
     # followed default.target's absolute link into the build host's /lib.
     # Passed on a Linux host by luck, failed a correct image on a Mac.

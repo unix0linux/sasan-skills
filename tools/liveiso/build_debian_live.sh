@@ -64,7 +64,15 @@ kde-plasma-desktop,sddm,konsole,dolphin,kate,okular,gwenview,ark,\
 firefox-esr,libreoffice-writer,plocate,\
 network-manager,pipewire,pipewire-pulse,wireplumber,\
 fonts-dejavu,fonts-liberation2,fonts-noto-core,\
-qml6-module-qtquick-controls,qml6-module-qtquick-layouts,python3"
+qml6-module-qtquick,qml6-module-qtquick-controls,qml6-module-qtquick-layouts,\
+python3,python3-pyqt6,python3-pyqt6.qtqml,python3-pyqt6.qtquick"
+  # The last three were missing until 2026-12-05, and the desk could never
+  # have drawn: desk/zaldesk.py imports PyQt6.QtCore, .QtGui, .QtQml and
+  # .QtQuick, Debian ships those in python3-pyqt6 and its .qtqml/.qtquick
+  # splits, and nothing in Plasma pulls them in. The window died on its first
+  # import, wrote no marker, and the relay timed out after 120s -- the symptom
+  # every earlier diagnosis was trying to explain. deskwiring.py now derives
+  # the list from the app's own imports and checks it against this line.
   debootstrap --variant=minbase --include="systemd-sysv,udev,dbus,busybox,procps,iproute2,less,nano${EXTRA}" "$SUITE" "$ROOTFS" "$MIRROR"
 fi
 
