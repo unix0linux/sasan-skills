@@ -1,283 +1,285 @@
 {
- "identities": {
-  "MEHAK": {
-   "skill": "aeon-benchmark",
-   "logo": "brand/logos/MEHAK.png",
-   "status": "logo"
+  "identities": {
+    "MEHAK": {
+      "skill": "aeon-benchmark",
+      "logo": "brand/logos/MEHAK.png",
+      "status": "logo"
+    },
+    "BARGAH": {
+      "skill": "agent-company",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "ستون‌های ایرانی",
+      "subtitle": "AGENT ENTERPRISE"
+    },
+    "ANJOMAN": {
+      "skill": "ai-model-negotiator",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "حلقه هفت هسته",
+      "subtitle": "AI COUNCIL"
+    },
+    "PADZAHR": {
+      "skill": "antivirus-engine",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "سپر و ضربان",
+      "subtitle": "DIGITAL IMMUNITY"
+    },
+    "ZAYESH": {
+      "skill": "artificial-life-lab",
+      "logo": "brand/logos/ZAYESH.png",
+      "status": "logo"
+    },
+    "ASHA": {
+      "skill": "asha",
+      "logo": "brand/logos/ASHA.png",
+      "status": "logo"
+    },
+    "SEPAH": {
+      "skill": "autonomous-agent-swarm",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "خوشه گره‌های متصل",
+      "subtitle": "SWARM INTELLIGENCE"
+    },
+    "KIMIA": {
+      "skill": "computational-discovery-lab",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "بلور و اتم",
+      "subtitle": "SCIENTIFIC DISCOVERY"
+    },
+    "ZARGAR": {
+      "skill": "crypto-trading-systems",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "سکه و نمودار",
+      "subtitle": "FINANCIAL INTELLIGENCE"
+    },
+    "ZHARFA": {
+      "skill": "deep-web-research",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "گرداب عمیق",
+      "subtitle": "DEEP RESEARCH"
+    },
+    "ROYA": {
+      "skill": "dream-engineering",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "ستاره در حال تولد",
+      "subtitle": "DREAM ENGINEERING"
+    },
+    "KAVEH": {
+      "skill": "kaveh",
+      "logo": "brand/logos/KAVEH.png",
+      "status": "logo"
+    },
+    "JAMSHID": {
+      "skill": "linux-live-iso-builder",
+      "logo": "brand/logos/JAMSHID.png",
+      "status": "logo",
+      "subtitle_on_image": "TOOL FORGE",
+      "open_question": "The mark reads TOOL FORGE, but JAMSHID builds the live ISO and skill-forge is listed as SKILL FORGE. Two forges for two different jobs. Needs a decision from the owner; the image, not just this line, changes with it."
+    },
+    "MIRAS": {
+      "skill": "miras",
+      "logo": "brand/logos/MIRAS.png",
+      "status": "logo"
+    },
+    "DABIR": {
+      "skill": "persian-language-pro",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "قلم و نوشتار",
+      "subtitle": "PERSIAN LANGUAGE"
+    },
+    "KHERAD": {
+      "skill": "philosophy-religion-reasoner",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "مغز هندسی",
+      "subtitle": "WISDOM & REASON"
+    },
+    "SOROUSH": {
+      "skill": "radio-satellite-comms",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "امواج رادیویی",
+      "subtitle": "COSMIC COMMUNICATION"
+    },
+    "GANJINEH": {
+      "skill": "sasan-world-libraries",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "کتاب‌های هندسی",
+      "subtitle": "KNOWLEDGE LIBRARY"
+    },
+    "AZAR": {
+      "skill": "skill-forge",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "شعله آتش",
+      "subtitle": "SKILL FORGE"
+    },
+    "KAYHAN": {
+      "skill": "space-systems-engineering",
+      "logo": "brand/logos/KAYHAN.png",
+      "status": "logo"
+    },
+    "JAMASP": {
+      "skill": "superforecasting",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "ساعت شنی",
+      "subtitle": "FUTURE INTELLIGENCE"
+    },
+    "KHISHZAD": {
+      "skill": "zal-autogenesis",
+      "logo": "brand/logos/KHISHZAD.png",
+      "status": "logo"
+    },
+    "ZAND": {
+      "skill": "zal-bios",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "مارپیچ DNA",
+      "subtitle": "BIOMEDICAL RESEARCH"
+    },
+    "JAVIDAN": {
+      "skill": "zal-javidan",
+      "logo": "brand/logos/JAVIDAN.png",
+      "status": "logo"
+    },
+    "AHURA": {
+      "skill": "zal-os",
+      "logo": "brand/logos/AHURA.png",
+      "status": "logo"
+    },
+    "RAZ": {
+      "skill": "zk-proof-engineering",
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "کلید هندسی",
+      "subtitle": "ZERO-KNOWLEDGE PROOFS"
+    },
+    "ZAL": {
+      "skill": null,
+      "note": "the creator identity",
+      "logo": "brand/logos/ZAL.png",
+      "status": "logo"
+    },
+    "IRANVIJ": {
+      "skill": null,
+      "note": "digital realm, identity layer only",
+      "logo": "brand/logos/IRANVIJ.png",
+      "status": "logo",
+      "kind": "concept"
+    },
+    "SIMORGH": {
+      "skill": null,
+      "note": "collective intelligence",
+      "logo": "brand/logos/SIMORGH.png",
+      "status": "logo"
+    },
+    "ANUSHE": {
+      "skill": null,
+      "note": "memory and learning",
+      "logo": "brand/logos/ANUSHE.png",
+      "status": "logo"
+    },
+    "FARSHGARD": {
+      "skill": null,
+      "note": "renewal",
+      "logo": "brand/logos/FARSHGARD.png",
+      "status": "logo"
+    },
+    "DAD": {
+      "skill": null,
+      "note": "justice and authority",
+      "logo": "brand/logos/DAD.png",
+      "status": "logo"
+    },
+    "ARASH": {
+      "skill": null,
+      "note": "research and discovery",
+      "logo": "brand/logos/ARASH.png",
+      "status": "logo"
+    },
+    "DEZH-Q": {
+      "skill": null,
+      "note": "post-quantum defence",
+      "logo": "brand/logos/DEZH-Q.png",
+      "status": "logo"
+    },
+    "DIDEHBAN": {
+      "skill": null,
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "چشم و رادار",
+      "subtitle": "QUANTUM SCANNER"
+    },
+    "SANJESH": {
+      "skill": null,
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "نمودار و ذره‌بین",
+      "subtitle": "QUANTUM AUDIT",
+      "kind": "concept"
+    },
+    "GOZAR": {
+      "skill": null,
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "دو مدار پیوسته",
+      "subtitle": "QUANTUM MIGRATION",
+      "kind": "concept"
+    },
+    "NEGAHBAN": {
+      "skill": null,
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "حلقه پایش",
+      "subtitle": "QUANTUM MONITOR",
+      "kind": "concept"
+    },
+    "MEHR": {
+      "skill": null,
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "دو حلقه متصل",
+      "subtitle": "TRUST & AUTHENTICATION",
+      "kind": "concept"
+    },
+    "DERAFSH": {
+      "skill": null,
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "درفش هندسی",
+      "subtitle": "DIGITAL IDENTITY",
+      "kind": "concept"
+    },
+    "DANESHGAH": {
+      "skill": null,
+      "logo": null,
+      "status": "no logo yet",
+      "symbol": "کتاب و ستاره",
+      "subtitle": "AGENT ACADEMY",
+      "kind": "concept"
+    }
   },
-  "BARGAH": {
-   "skill": "agent-company",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "ستون‌های ایرانی",
-   "subtitle": "AGENT ENTERPRISE"
-  },
-  "ANJOMAN": {
-   "skill": "ai-model-negotiator",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "حلقه هفت هسته",
-   "subtitle": "AI COUNCIL"
-  },
-  "PADZAHR": {
-   "skill": "antivirus-engine",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "سپر و ضربان",
-   "subtitle": "DIGITAL IMMUNITY"
-  },
-  "ZAYESH": {
-   "skill": "artificial-life-lab",
-   "logo": "brand/logos/ZAYESH.png",
-   "status": "logo"
-  },
-  "ASHA": {
-   "skill": "asha",
-   "logo": "brand/logos/ASHA.png",
-   "status": "logo"
-  },
-  "SEPAH": {
-   "skill": "autonomous-agent-swarm",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "خوشه گره‌های متصل",
-   "subtitle": "SWARM INTELLIGENCE"
-  },
-  "KIMIA": {
-   "skill": "computational-discovery-lab",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "بلور و اتم",
-   "subtitle": "SCIENTIFIC DISCOVERY"
-  },
-  "ZARGAR": {
-   "skill": "crypto-trading-systems",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "سکه و نمودار",
-   "subtitle": "FINANCIAL INTELLIGENCE"
-  },
-  "ZHARFA": {
-   "skill": "deep-web-research",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "گرداب عمیق",
-   "subtitle": "DEEP RESEARCH"
-  },
-  "ROYA": {
-   "skill": "dream-engineering",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "ستاره در حال تولد",
-   "subtitle": "DREAM ENGINEERING"
-  },
-  "KAVEH": {
-   "skill": "kaveh",
-   "logo": "brand/logos/KAVEH.png",
-   "status": "logo"
-  },
-  "JAMSHID": {
-   "skill": "linux-live-iso-builder",
-   "logo": "brand/logos/JAMSHID.png",
-   "status": "logo"
-  },
-  "MIRAS": {
-   "skill": "miras",
-   "logo": "brand/logos/MIRAS.png",
-   "status": "logo"
-  },
-  "DABIR": {
-   "skill": "persian-language-pro",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "قلم و نوشتار",
-   "subtitle": "PERSIAN LANGUAGE"
-  },
-  "KHERAD": {
-   "skill": "philosophy-religion-reasoner",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "مغز هندسی",
-   "subtitle": "WISDOM & REASON"
-  },
-  "SOROUSH": {
-   "skill": "radio-satellite-comms",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "امواج رادیویی",
-   "subtitle": "COSMIC COMMUNICATION"
-  },
-  "GANJINEH": {
-   "skill": "sasan-world-libraries",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "کتاب‌های هندسی",
-   "subtitle": "KNOWLEDGE LIBRARY"
-  },
-  "AZAR": {
-   "skill": "skill-forge",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "شعله آتش",
-   "subtitle": "SKILL FORGE"
-  },
-  "KAYHAN": {
-   "skill": "space-systems-engineering",
-   "logo": "brand/logos/KAYHAN.png",
-   "status": "logo"
-  },
-  "JAMASP": {
-   "skill": "superforecasting",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "ساعت شنی",
-   "subtitle": "FUTURE INTELLIGENCE"
-  },
-  "KHISHZAD": {
-   "skill": "zal-autogenesis",
-   "logo": "brand/logos/KHISHZAD.png",
-   "status": "logo"
-  },
-  "ZAND": {
-   "skill": "zal-bios",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "مارپیچ DNA",
-   "subtitle": "BIOMEDICAL RESEARCH"
-  },
-  "JAVIDAN": {
-   "skill": "zal-javidan",
-   "logo": "brand/logos/JAVIDAN.png",
-   "status": "logo"
-  },
-  "AHURA": {
-   "skill": "zal-os",
-   "logo": "brand/logos/AHURA.png",
-   "status": "logo"
-  },
-  "RAZ": {
-   "skill": "zk-proof-engineering",
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "کلید هندسی",
-   "subtitle": "ZERO-KNOWLEDGE PROOFS"
-  },
-  "ZAL": {
-   "skill": null,
-   "note": "the creator identity",
-   "logo": "brand/logos/ZAL.png",
-   "status": "logo"
-  },
-  "IRANVIJ": {
-   "skill": null,
-   "note": "digital realm, identity layer only",
-   "logo": "brand/logos/IRANVIJ.png",
-   "status": "logo",
-   "kind": "concept"
-  },
-  "SIMORGH": {
-   "skill": null,
-   "note": "collective intelligence",
-   "logo": "brand/logos/SIMORGH.png",
-   "status": "logo"
-  },
-  "ANUSHE": {
-   "skill": null,
-   "note": "memory and learning",
-   "logo": "brand/logos/ANUSHE.png",
-   "status": "logo"
-  },
-  "FARSHGARD": {
-   "skill": null,
-   "note": "renewal",
-   "logo": "brand/logos/FARSHGARD.png",
-   "status": "logo"
-  },
-  "DAD": {
-   "skill": null,
-   "note": "justice and authority",
-   "logo": "brand/logos/DAD.png",
-   "status": "logo"
-  },
-  "ARASH": {
-   "skill": null,
-   "note": "research and discovery",
-   "logo": "brand/logos/ARASH.png",
-   "status": "logo"
-  },
-  "DEZH-Q": {
-   "skill": null,
-   "note": "post-quantum defence",
-   "logo": "brand/logos/DEZH-Q.png",
-   "status": "logo"
-  },
-  "DIDEHBAN": {
-   "skill": null,
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "چشم و رادار",
-   "subtitle": "QUANTUM SCANNER"
-  },
-  "SANJESH": {
-   "skill": null,
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "نمودار و ذره‌بین",
-   "subtitle": "QUANTUM AUDIT",
-   "kind": "concept"
-  },
-  "GOZAR": {
-   "skill": null,
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "دو مدار پیوسته",
-   "subtitle": "QUANTUM MIGRATION",
-   "kind": "concept"
-  },
-  "NEGAHBAN": {
-   "skill": null,
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "حلقه پایش",
-   "subtitle": "QUANTUM MONITOR",
-   "kind": "concept"
-  },
-  "MEHR": {
-   "skill": null,
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "دو حلقه متصل",
-   "subtitle": "TRUST & AUTHENTICATION",
-   "kind": "concept"
-  },
-  "DERAFSH": {
-   "skill": null,
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "درفش هندسی",
-   "subtitle": "DIGITAL IDENTITY",
-   "kind": "concept"
-  },
-  "DANESHGAH": {
-   "skill": null,
-   "logo": null,
-   "status": "no logo yet",
-   "symbol": "کتاب و ستاره",
-   "subtitle": "AGENT ACADEMY",
-   "kind": "concept"
+  "style": {
+    "background": "#000000",
+    "core": "#152133",
+    "gold": "#D9B979",
+    "orbit_blue": "#405A73",
+    "rules": [
+      "one simple central symbol per product",
+      "English name with letter spacing, plus a specialist subtitle",
+      "no 3D effect, no coloured nebula, no exaggerated glow, no royal frame",
+      "no Persian text inside the mark",
+      "a small CONCEPT badge on identities with no code behind them"
+    ]
   }
- },
- "style": {
-  "background": "#000000",
-  "core": "#152133",
-  "gold": "#D9B979",
-  "orbit_blue": "#405A73",
-  "rules": [
-   "one simple central symbol per product",
-   "English name with letter spacing, plus a specialist subtitle",
-   "no 3D effect, no coloured nebula, no exaggerated glow, no royal frame",
-   "no Persian text inside the mark",
-   "a small CONCEPT badge on identities with no code behind them"
-  ]
- }
 }
