@@ -9,7 +9,12 @@
 set -eu
 OUT="${1:-miras-debian-live.iso}"; ROOTFS="${2:-}"; LABEL="${3:-MIRAS}"
 SUITE="${SUITE:-bookworm}"; MIRROR="${MIRROR:-http://deb.debian.org/debian}"
-PROFILE="${PROFILE:-plain}"          # plain | privacy | zalos  (privacy = amnesic, Tor-routed, LUKS persistence)
+PROFILE="${PROFILE:-plain}"          # plain | privacy | zalos | desk
+# privacy = amnesic, Tor-routed, LUKS persistence.  desk = zalos plus a KDE
+# Plasma session and the ZAL Desk app.  `desk` is a SUPERSET of zalos: it is
+# built from the same root with the same tools, so a defect found in one is
+# a defect in both, and the graphical image cannot silently diverge from the
+# one that is verified.
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 2; }
 for t in mksquashfs grub-mkrescue cpio gzip zstd; do
   command -v "$t" >/dev/null || { echo "missing: $t"; exit 2; }
@@ -39,6 +44,27 @@ if [ -z "$ROOTFS" ]; then
   ROOTFS="$W/rootfs"
   EXTRA=""
   [ "$PROFILE" = privacy ] && EXTRA=",tor,iptables,macchanger,cryptsetup,e2fsprogs,gnupg,ca-certificates,apparmor,apparmor-utils"
+  # The desktop. Measured rather than guessed: see tools/liveiso/DESK-SIZE.md
+  # for the package count and installed closure this pulls in, and what that
+  # does to the finished ISO. It is the largest single thing in this project
+  # and it is listed here in one place so the cost is visible at the point it
+  # is paid, not buried in a dependency.
+  # A desktop a person can actually work in, not a demo shell: a session, a
+  # browser, a word processor, a file manager, a terminal, an editor, a PDF
+  # and image viewer, an archiver, search, sound, networking and fonts.
+  #
+  # MEASURED on Debian trixie in a minbase chroot, not estimated — the whole
+  # set resolves to 950 packages and 2189 MiB installed on top of a 220 MiB
+  # minbase. An earlier figure in this project said 364 packages and 680 MiB;
+  # that was Ubuntu's index and it was wrong for Debian by a factor of two.
+  # The breakdown lives in tools/liveiso/DESK-SIZE.md so the cost is visible
+  # where it is paid.
+  [ "$PROFILE" = desk ] && EXTRA=",ca-certificates,xserver-xorg-core,xinit,\
+kde-plasma-desktop,sddm,konsole,dolphin,kate,okular,gwenview,ark,\
+firefox-esr,libreoffice-writer,plocate,\
+network-manager,pipewire,pipewire-pulse,wireplumber,\
+fonts-dejavu,fonts-liberation2,fonts-noto-core,\
+qml6-module-qtquick-controls,qml6-module-qtquick-layouts,python3"
   debootstrap --variant=minbase --include="systemd-sysv,udev,dbus,busybox,procps,iproute2,less,nano${EXTRA}" "$SUITE" "$ROOTFS" "$MIRROR"
 fi
 
