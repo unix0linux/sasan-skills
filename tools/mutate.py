@@ -166,6 +166,15 @@ MUTATIONS = [
      '        parent in dirs and dirs[parent] == "zal",',
      '        True,',
      ["tools/liveiso/deskwiring.py", "--selftest"]),
+    # And asked the HOST, a second time, what the image boots to: realpath
+    # followed default.target's absolute link into the build host's /lib.
+    # Passed on a Linux host by luck, failed a correct image on a Mac.
+    ("the boot target is read from the build host, not the image",
+     "tools/liveiso/deskwiring.py",
+     '    real = _resolve_in_root(root, "/etc/systemd/system/default.target")',
+     '    real = os.path.realpath(os.path.join(root, "etc/systemd/system/default.target"))\n'
+     '    real = real if os.path.exists(real) else None',
+     ["tools/liveiso/deskwiring.py", "--selftest"]),
 
     # The runner itself. Reinstating the substring match means a suite that
     # FAILED while printing the word SKIP is counted as neither -- in the

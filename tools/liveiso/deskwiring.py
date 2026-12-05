@@ -53,6 +53,44 @@ def _read(root, path, default=""):
         return default
 
 
+def _resolve_in_root(root, path, hops=40):
+    """Resolve `path` the way the BOOTED image would, never touching the host.
+
+    os.path.realpath follows an absolute symlink such as
+    default.target -> /lib/systemd/system/graphical.target into the BUILD
+    HOST's /lib. On a Linux host that file happens to exist, so the check
+    passed; on a Mac it does not, so a correctly wired image failed. Either
+    way the verdict described the host, not the image -- the seventh class.
+    Every component is resolved here, so a merged-/usr link (/lib -> usr/lib)
+    inside the image is followed too. Returns the image path, or None if it
+    dangles or loops.
+    """
+    parts = [p for p in path.split("/") if p]
+    done = []
+    while parts:
+        if hops <= 0:
+            return None
+        part = parts.pop(0)
+        if part == ".":
+            continue
+        if part == "..":
+            if done:
+                done.pop()
+            continue
+        full = os.path.join(root, *done, part)
+        if os.path.islink(full):
+            hops -= 1
+            target = os.readlink(full)
+            if target.startswith("/"):
+                done = []
+            parts = [p for p in target.split("/") if p] + parts
+            continue
+        if not os.path.lexists(full):
+            return None
+        done.append(part)
+    return "/" + "/".join(done)
+
+
 def _passwd_users(root):
     return {ln.split(":", 1)[0] for ln in _read(root, "/etc/passwd").splitlines()
             if ":" in ln}
@@ -127,8 +165,8 @@ def checks(root):
         f"parent={parent!r}; tmpfiles owner={dirs.get(parent)!r}; "
         f"/run itself is root-owned 755, so a bare /run/... cannot work")
 
-    dt = os.path.join(root, "etc/systemd/system/default.target")
-    tgt = os.path.basename(os.path.realpath(dt)) if os.path.exists(dt) else None
+    real = _resolve_in_root(root, "/etc/systemd/system/default.target")
+    tgt = os.path.basename(real) if real else None
     say("the image boots to a graphical target", tgt == "graphical.target",
         f"default.target -> {tgt!r}")
 
@@ -177,6 +215,14 @@ def _fixture(d, break_=None):
     if break_ != "no-tmpfiles":
         owner = "root" if break_ == "tmpfiles-root" else "zal"
         w("/etc/tmpfiles.d/zal-desk.conf", f"d /run/zal-desk 0775 {owner} {owner} -\n")
+    # Merged /usr, as Debian 13 ships it: /lib is a relative link to usr/lib,
+    # and the units live under /usr/lib. The graphical unit is left out for
+    # "target-missing": a default.target that dangles IN THE IMAGE is broken
+    # however healthy the build host's /lib is.
+    w("/lib", "", link="usr/lib")
+    w("/usr/lib/systemd/system/multi-user.target", "[Unit]\n")
+    if break_ != "target-missing":
+        w("/usr/lib/systemd/system/graphical.target", "[Unit]\n")
     w("/etc/systemd/system/default.target", "",
       link="/lib/systemd/system/"
            + ("multi-user.target" if break_ == "text-target" else "graphical.target"))
@@ -218,6 +264,7 @@ def selftest() -> int:
         "no-tmpfiles": "the session user can write that path",
         "tmpfiles-root": "the session user can write that path",
         "text-target": "the image boots to a graphical target",
+        "target-missing": "the image boots to a graphical target",
         "no-app": "the desktop application is in the image",
     }
     for name, want in breaks.items():
