@@ -52,6 +52,7 @@ run "work routing (offload)"         $PY -I tools/offload.py --selftest
 run "desktop data layer"             $PY -I tools/zalos/deskdata.py --selftest
 run "desktop seed (known mission)"   $PY -I tools/zalos/deskseed.py --selftest
 run "desktop render marker"          $PY -I tools/zalos/deskmarker.py --selftest
+run "desk application"               $PY -I desk/zaldesk.py --selftest
 run "every file compiles"            $PY -I tools/compilecheck.py .
 run "compile check can fail"         $PY -I tools/compilecheck.py --selftest
 run "project inventory"            $PY -I tools/inventory.py .
