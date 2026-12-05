@@ -66,13 +66,34 @@ def marker_for(db, rendered=True):
     if m is None:
         return (f"{BAD_PREFIX} reason=seeded-mission-absent "
                 f"saw={v['missions']}"), False
-    if m["proposals"] != want["proposals"]:
-        return (f"{BAD_PREFIX} reason=wrong-proposal-count "
-                f"want={want['proposals']} saw={m['proposals']}"), False
-    if m["goal"] != want["goal"]:
-        return f"{BAD_PREFIX} reason=wrong-goal", False
+
+    # EVERY field EXPECTED publishes is compared, not a chosen four.
+    #
+    # This used to check mission, proposals, goal and integrity — four of the
+    # nine keys — and an audit walked straight through the gap: a mission the
+    # user had STOPPED, with no DECISION at all, zero agents spawned and a
+    # recorded stop request, produced the byte-identical success marker. So
+    # did a mission whose decision status was "catastrophic failure". The
+    # point of publishing EXPECTED from one place was that three checks
+    # reading three lists drift apart; reading five of nine keys is the same
+    # drift inside one file.
+    #
+    # The comparison is generated from EXPECTED's own keys, so adding a field
+    # there cannot leave this behind.
+    for key in ("goal", "terminal_kind", "decision_status", "agents_spawned",
+                "proposals", "stop_requested_at", "stop_confirmed"):
+        if key not in want or key not in m:
+            continue
+        if m[key] != want[key]:
+            return (f"{BAD_PREFIX} reason=wrong-{key.replace('_', '-')} "
+                    f"want={want[key]!r} saw={m[key]!r}"), False
     if m["integrity"] != "ok":
         return f"{BAD_PREFIX} reason=integrity:{m['integrity']}", False
+    # A second mission the desktop is known to be rendering wrongly is not a
+    # clean screen, even when the seeded one is fine.
+    if v["integrity_problems"]:
+        return (f"{BAD_PREFIX} reason=other-mission-broken "
+                f"{','.join(v['integrity_problems'][:3])}"), False
 
     return (f"{OK_PREFIX} mission={m['mission']} "
             f"proposals={m['proposals']}"), True
@@ -136,7 +157,35 @@ def selftest() -> int:
     con.close()
     s, won = marker_for(short)
     check("a seed missing its proposal is refused, with both numbers shown",
-          not won and "wrong-proposal-count" in s and "want=1" in s)
+          not won and "wrong-proposals" in s and "want=1" in s and "saw=0" in s)
+
+    # Every field EXPECTED publishes must be compared, not a chosen few. An
+    # audit got the byte-identical success marker out of a mission the user had
+    # STOPPED, because terminal_kind was never read.
+    import json as _j
+    stopped = os.path.join(d, "stopped.sqlite")
+    deskseed.seed(stopped)
+    con = sqlite3.connect(stopped)
+    with con:
+        con.execute("DELETE FROM messages WHERE data LIKE '%DECISION%'")
+        con.execute("INSERT INTO messages VALUES(?,?,?)",
+                    ("stop0", deskseed.MISSION,
+                     _j.dumps({"version": "1.0", "id": "stop0",
+                               "mission": deskseed.MISSION, "sender": "ZAL",
+                               "recipient": "SIMORGH", "kind": "STOP",
+                               "body": {"status": "stopped", "completed": 0},
+                               "evidence": []})))
+    con.close()
+    s, won = marker_for(stopped)
+    check("a mission the user STOPPED does not produce the success marker",
+          not won and "terminal-kind" in s)
+
+    covered = {"mission", "goal", "terminal_kind", "decision_status",
+               "agents_spawned", "proposals", "stop_requested_at",
+               "stop_confirmed", "integrity"}
+    unchecked = set(deskseed.EXPECTED) - covered - {"marker", "agent", "evidence"}
+    check(f"no EXPECTED key is left uncompared (uncovered: {unchecked or 'none'})",
+          not unchecked)
 
     print()
     good_n = sum(ok)

@@ -30,9 +30,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # tool, an edit that must make it fail, what it is
 CASES = [
+    # NOTE on the anchor. This check used to corrupt the Schwarzschild line —
+    # the same line tools/mutate.py's fifth-class mutation edits. Two files
+    # reaching for one anchor meant the mutation pre-applied this check's own
+    # edit, so the fixture looked "already gone", these assertions never ran,
+    # and mutate.py scored `caught` from an exit code that came from stale
+    # bookkeeping rather than from any detection. An agent proved it by
+    # deleting the two assertions below outright and watching 12/12 stay green.
+    # Different line on purpose, and a comment on both sides so the next person
+    # does not re-collide them.
     ("tools/awaken_check.py",
-     ('chk("Schwarzschild radius, Sun", rs, 2.953, 1e-3, " km")',
-      'chk("Schwarzschild radius, Sun", rs, 9.999, 1e-3, " km")'),
+     ('chk("Hydrogen ground state", E, -13.6057, 1e-4, " eV")',
+      'chk("Hydrogen ground state", E, -99.9999, 1e-4, " eV")'),
      "a physical constant that no longer matches"),
 ]
 

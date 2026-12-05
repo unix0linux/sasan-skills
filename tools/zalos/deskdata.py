@@ -27,8 +27,11 @@ for "asked and winding down" and "nothing asked" would be a channel with fewer
 states than the result, which is a defect class this project has already paid
 for five times. The gap between the two times IS the information.
 
-Read-only by construction: nothing here writes to the database, runs a
-command, or takes an argument that could become one.
+Read-only: the database is opened by plain path with `PRAGMA query_only`, and
+nothing here writes, runs a command, or builds a connection string. An earlier
+version of this line claimed read-only "by construction" while interpolating
+the path into a SQLite URI, which let `?mode=rwc` turn a read into a file
+creation. The claim was wrong before the code was.
 
   python3 -I tools/zalos/deskdata.py --db anushe.sqlite
   python3 -I tools/zalos/deskdata.py --db anushe.sqlite --mission <id>
@@ -51,8 +54,25 @@ def _rows(db):
     """Every message, oldest first by rowid. Returns [] for a db with no table
     rather than raising: a desktop opened before the first mission is a normal
     state, not an error."""
+    # The path is NOT interpolated into a URI any more. It used to be
+    #   sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    # and the docstring above said "read-only by construction: nothing here
+    # takes an argument that could become one". That was false, and an audit
+    # showed it: SQLite takes the FIRST `mode=` it sees, so a path ending in
+    # `?mode=rwc` overrode the hard-coded mode=ro and the READ CREATED THE
+    # FILE. `immutable=1`, `nolock=1` and `vfs=unix-none` were injectable the
+    # same way, and `?mode=memory&cache=shared` made os.path.exists() and the
+    # connection resolve two different objects — so a file full of garbage on
+    # disk produced the success marker.
+    #
+    # A plain path cannot carry parameters, so the whole class is gone rather
+    # than filtered. Read-only is enforced by opening the file descriptor
+    # ourselves and refusing to let SQLite create anything.
+    if not os.path.isfile(db):
+        return []
     try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        con = sqlite3.connect(db)
+        con.execute("PRAGMA query_only = ON")
     except sqlite3.Error:
         return []
     try:
