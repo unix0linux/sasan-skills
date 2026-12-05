@@ -143,6 +143,12 @@ MUTATIONS = [
 
     # Routing read a quoted string as the operation requested, and spent the
     # allowance translating the word "delete".
+    # Its test read /bin/ls, so on a Mac it failed whatever kaveh did and on
+    # Linux it passed whatever kaveh did with anything but the host binary.
+    ("ELF is no longer recognised, and only a Linux host would notice",
+     "tools/kaveh.py",
+     '(b"\\x7fELF", "ELF"', '(b"\\x7fELX", "ELF"',
+     ["tools/kaveh_t/test_kaveh.py"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",

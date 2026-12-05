@@ -281,11 +281,11 @@ def main() -> int:
     from PyQt6.QtCore import QUrl, QTimer
     from PyQt6.QtGui import QGuiApplication
     from PyQt6.QtQml import QQmlApplicationEngine
-    # Not used by name, and not optional. PyQt wraps an object as the most
-    # derived class among the modules LOADED; without QtQuick the root window
-    # comes back as a plain QWindow, which has no frameSwapped signal, and the
-    # connect below raises before any marker is written.
-    from PyQt6 import QtQuick  # noqa: F401
+    # No PyQt6.QtQuick import, on purpose. The root window comes back wrapped
+    # as a plain QWindow, but PyQt resolves frameSwapped from Qt's meta-object
+    # at runtime, so the connect below works. A 2026-12-05 commit claimed the
+    # opposite and added the import; an offscreen run with and without it
+    # wrote the same marker, so the claim was withdrawn.
 
     app = QGuiApplication(sys.argv)
     engine = QQmlApplicationEngine()
