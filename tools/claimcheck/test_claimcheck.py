@@ -284,6 +284,24 @@ def main() -> int:
     check("26. an endpoint libcheck calls and the skill never names is caught",
           r.get("ok") is False, f"got: {r}")
 
+    # 27-28: the privacy-claim check reads the IMAGE's firewall, not the
+    # repository. With both IPv6 controls deleted from the build it used to
+    # pass, because torwallcheck.py and mutate.py name them.
+    r = load_against(REPO).check_security_claims()
+    check("27. the real build's privacy claims are backed by its rules",
+          r.get("ok") is True, f"got: {r}")
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, "tools", "liveiso"))
+    build = open(os.path.join(REPO, "tools/liveiso/build_debian_live.sh"), encoding="utf-8").read()
+    stripped = re.sub(r"(?m)^.*(ip6tables|disable_ipv6).*\n", "", build)
+    open(os.path.join(d, "tools/liveiso/build_debian_live.sh"), "w", encoding="utf-8").write(stripped)
+    open(os.path.join(d, "tools/liveiso/torwallcheck.py"), "w").write("# ip6tables -P OUTPUT DROP, disable_ipv6\n")
+    r = load_against(d).check_security_claims()
+    check("28. 'fail closed' over an image with no IPv6 control fails, "
+          "however many OTHER files name the control",
+          r.get("ok") is False, f"got: {r}")
+    shutil.rmtree(d)
+
     print()
     if FAILS:
         print(f"{len(FAILS)} failed: " + ", ".join(FAILS))

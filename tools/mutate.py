@@ -351,6 +351,27 @@ MUTATIONS = [
      '# removed:                                   ("X25519", 256),',
      ["tools/dezh/dezhscan.py", "--selftest"]),
 
+    # The withdrawn privacy claim. Restoring the words "fail closed" must
+    # break something, or the next person to read that unit will trust it
+    # again: there are no ip6tables rules in this repository at all, and
+    # TOR_UID falls back to root.
+    # Retargeted 2026-12-07: the label this edited was withdrawn when the
+    # control itself was fixed, and the claim is now true. The intent stands
+    # -- "fail closed" must not survive its control -- so it now removes the
+    # control under the claim: the old root fallback, with the words kept.
+    ("the Tor unit claims to fail closed again",
+     "tools/liveiso/build_debian_live.sh",
+     'TOR_UID="$(id -u debian-tor 2>/dev/null)"\n',
+     'TOR_UID="$(id -u debian-tor 2>/dev/null || echo 0)"\n',
+     ["tools/claimcheck.py"]),
+    # And the scope of that check: with both IPv6 controls deleted from the
+    # build it still passed, because torwallcheck.py and this file name them.
+    ("the privacy claim check reads the tests instead of the image again",
+     "tools/claimcheck.py",
+     '    have_v6 = "ip6tables -P OUTPUT DROP" in wall or "disable_ipv6" in wall',
+     '    have_v6 = "ip6tables" in open(__file__).read() + wall',
+     ["tools/claimcheck/test_claimcheck.py"]),
+
     # And the pixel check that silently became a pass.
     ("the logo pixel check reads a clean pass when it cannot open a file",
      "tools/brandcheck.py", "        return None\n    out = []",
