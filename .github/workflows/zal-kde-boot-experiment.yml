@@ -20,6 +20,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p evidence "$RUNNER_TEMP/build-bin"
+          sed -i 's/^  for sub in md net; do/  for sub in md net gpu; do/' tools/liveiso/build_debian_live.sh
+          grep -F 'for sub in md net gpu; do' tools/liveiso/build_debian_live.sh
+          sed -i '/^mksquashfs /i find "$ROOTFS/lib/modules/$KVER/kernel/drivers/gpu" -type f > "$ZAL_EVIDENCE/gpu-modules.txt"' tools/liveiso/build_debian_live.sh
           sed -i '/^grub-mkrescue /s/ >\/dev\/null 2>\&1$//' tools/liveiso/build_debian_live.sh
           cat > "$RUNNER_TEMP/build-bin/debootstrap" <<'SH'
           #!/bin/sh
