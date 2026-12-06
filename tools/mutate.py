@@ -188,6 +188,17 @@ MUTATIONS = [
      '["ldd", "/bin/ls"], capture_output=True, text=True, timeout=60)',
      '["ldd", "/bin/ls"], capture_output=True, text=True)',
      ["tools/guards/test_guards.py"]),
+    # Codex, 2026-12-06: an X25519 public key gave zero findings, exit 0.
+    ("an X25519 key-exchange key is misread again",
+     "tools/dezh/dezhscan.py",
+     '("X25519", 256),', '("Ed25519", 256),',
+     ["tools/dezh/dezhscan.py", "--selftest"]),
+    # Codex, 2026-12-06: a run killed by SIGTERM (-15) was reported caught.
+    ("a mutant killed by a signal is counted as caught again",
+     "tools/mutate.py",
+     "    if r.returncode < 0:\n        # Killed by a signal",
+     "    if False:\n        # Killed by a signal",
+     ["tools/mutate.py", "--selftest"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",
@@ -302,7 +313,12 @@ MUTATIONS = [
      ["tools/zalos/test_zalos.py"]),
     # And the sibling of the dezhscan skip bug, in skillcheck.
     ("skillcheck with no PyYAML reports PASS having read no skill",
-     "tools/skillcheck.py", "    return 77", "    return 0",
+     # Anchored on the line before: "    return 77" alone became ambiguous
+     # once the selftest gained its own `return 77 if ...`, and the harness
+     # refused it as AMBIGUOUS rather than editing whichever came first.
+     "tools/skillcheck.py",
+     '          "was never read.")\n    return 77',
+     '          "was never read.")\n    return 0',
      ["tools/skillcheck.py", "--selftest"]),
     # And the pixel check that silently became a pass.
     ("the logo pixel check reads a clean pass when it cannot open a file",
@@ -348,6 +364,12 @@ def _verdict(r):
         return "SURVIVED"
     if r.returncode == 77:
         return "SKIPPED"          # an unmet precondition noticed nothing
+    if r.returncode < 0:
+        # Killed by a signal: -15 is SIGTERM, -9 SIGKILL, -11 a segfault. No
+        # check ran to its verdict, so nothing was caught. Codex reproduced a
+        # SIGTERM'd run being reported as caught: a negative code is non-zero
+        # and has no traceback, so it fell through every test above.
+        return "CRASHED"
     err = (r.stderr or "").rstrip()
     if ("Traceback (most recent call last):" in err and _UNCAUGHT.search(err)
             and not _UNITTEST_SUMMARY.search(err)):
@@ -483,6 +505,9 @@ def selftest() -> int:
         ("the mutation makes the tool crash on import", "import sys\n",
          "import sys\nimport no_such_module_anywhere\n", toy, "CRASHED"),
         ("the tool reports SKIP", "sys.exit(0 if good else 1)", "sys.exit(77)", toy, "SKIPPED"),
+        ("the tool is killed by a signal (Codex: SIGTERM read as caught)",
+         "sys.exit(0 if good else 1)",
+         "import os, signal; os.kill(os.getpid(), signal.SIGTERM)", toy, "CRASHED"),
         ("the edited text occurs twice, so which one changes is luck",
          "good", "bad", toy, "AMBIGUOUS"),
     ]

@@ -21,7 +21,7 @@ If you remember one thing: **when you fix something, add a mutation.**
 Without one, a fix is only a claim.
 
 ```bash
-python3 -I tools/mutate.py --check     # must say 44/44
+python3 -I tools/mutate.py --check     # must say 46/46
 ```
 
 ---
@@ -101,7 +101,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install astropy numpy sympy scipy cryptography pyyaml PyQt6
 ```
 
-**Run the suite before changing anything.** If it does not say 45/45 on the
+**Run the suite before changing anything.** If it does not say 46/46 on the
 new machine, that disagreement is itself a finding — take it to the council,
 do not paper over it. See §5.
 
@@ -237,8 +237,8 @@ blocks settings writes; the owner has to paste it.
 
 ```bash
 git clone https://github.com/unix0linux/sasan-skills && cd sasan-skills
-./tools/run_all_tests.sh              # expect 45 passed, 0 failed, 0 skipped
-python3 -I tools/mutate.py --check    # expect 44/44
+./tools/run_all_tests.sh              # expect 46 passed, 0 failed, 0 skipped
+python3 -I tools/mutate.py --check    # expect 46/46
 gh auth login                          # the council
 gh issue view 1 --repo unix0linux/zal-os-council --comments | tail -100
 ```

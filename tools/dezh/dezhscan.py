@@ -68,6 +68,7 @@ QUANTUM_BROKEN = {
     "Ed25519":  ("Shor", "critical", "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)"),
     "Ed448":    ("Shor", "critical", "ML-DSA (FIPS 204)"),
     "X25519":   ("Shor", "critical", "ML-KEM (FIPS 203)"),
+    "X448":     ("Shor", "critical", "ML-KEM (FIPS 203)"),
     "DH":       ("Shor", "critical", "ML-KEM (FIPS 203)"),
     "secp256k1":("Shor", "critical", "ML-DSA; for Bitcoin and Ethereum this is a consensus change, not a config change"),
 }
@@ -323,6 +324,11 @@ def _der_algorithm(der: bytes):
         b"\x2a\x86\x48\xce\x3d\x02\x01":         ("ECDSA", None),
         b"\x2b\x65\x70":                         ("Ed25519", 256),
         b"\x2b\x65\x71":                         ("Ed448", 448),
+        # X25519 and X448 (RFC 8410: 1.3.101.110 and .111) were in the
+        # verdict table above and in no OID table, so an X25519 public key
+        # in PEM came back with zero findings and exit 0. Found by Codex.
+        b"\x2b\x65\x6e":                         ("X25519", 256),
+        b"\x2b\x65\x6f":                         ("X448", 448),
         b"\x2a\x86\x48\xce\x38\x04\x01":         ("DSA", None),
         b"\x2b\x81\x04\x00\x0a":                 ("secp256k1", 256),
         b"\x2a\x86\x48\xce\x3d\x03\x01\x07":     ("ECDSA", 256),
@@ -655,8 +661,14 @@ def selftest() -> int:
                    for r in scan_file(path))
 
     have_keygen = shutil.which("ssh-keygen") is not None
-    check("ssh-keygen is present, so the SSH formats below are real files",
-          have_keygen)
+    # A missing tool is an unmet precondition, not a failed property. This
+    # used to be check("ssh-keygen is present", ...), so on a machine without
+    # it the selftest exited 1 -- and mutate.py's control then refused to
+    # start at all, making every mutation count unreproducible there. Said
+    # as a SKIP line, the way deskwiring reports its root-only check.
+    if not have_keygen:
+        print("  SKIP  the SSH formats: ssh-keygen is not installed here, so "
+              "no real OpenSSH key, known_hosts or authorized_keys was made")
     if have_keygen:
         def keygen(name, *extra):
             return subprocess.run(
@@ -684,6 +696,25 @@ def selftest() -> int:
             check("an OpenSSH Ed25519 key is found",
                   any(r.get("algorithm") == "Ed25519"
                       for r in scan_file(f"{d}/openssh_ed")))
+    # X25519 and X448 public keys, as SubjectPublicKeyInfo (RFC 8410), built
+    # here byte by byte: LibreSSL cannot generate them, and a key-exchange
+    # key that was reported as nothing should not need a particular openssl
+    # to be tested. Codex found X25519 returning zero findings; adding its
+    # OID then crashed on X448, which was in no verdict table either.
+    for name, oid, n in (("X25519", b"\x2b\x65\x6e", 32), ("X448", b"\x2b\x65\x6f", 56)):
+        alg = b"\x30\x05\x06\x03" + oid
+        bitstr = b"\x03" + bytes([n + 1]) + b"\x00" + os.urandom(n)
+        spki = b"\x30" + bytes([len(alg) + len(bitstr)]) + alg + bitstr
+        pem = os.path.join(d, f"{name}.pub.pem")
+        with open(pem, "w") as fh:
+            fh.write("-----BEGIN PUBLIC KEY-----\n"
+                     + base64.b64encode(spki).decode() + "\n-----END PUBLIC KEY-----\n")
+        got = scan_file(pem)
+        check(f"an {name} public key is critical (saw "
+              f"{[(r.get('algorithm'), r.get('severity')) for r in got]})",
+              any(r.get("algorithm") == name and r.get("severity") == "critical"
+                  for r in got))
+
     prose = os.path.join(d, "prose.txt")
     open(prose, "w").write("Since OpenSSH 8.8 ssh-rsa signatures are disabled.\n"
                            "ssh-rsa keys should be replaced.\n")
