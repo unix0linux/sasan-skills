@@ -63,8 +63,16 @@ import sys
 QUANTUM_BROKEN = {
     "RSA":      ("Shor", "critical", "ML-KEM for key exchange, ML-DSA for signatures"),
     "DSA":      ("Shor", "critical", "ML-DSA (FIPS 204)"),
-    "ECDSA":    ("Shor", "critical", "ML-DSA (FIPS 204)"),
-    "ECDH":     ("Shor", "critical", "ML-KEM (FIPS 203)"),
+    "ECDSA":    ("Shor", "critical", "ML-DSA (FIPS 204) for signatures, "
+                 "ML-KEM (FIPS 203) if this key is used for ECDH -- the key "
+                 "itself does not say which"),
+    # No "ECDH" entry. A P-256 key carries id-ecPublicKey whether it is used
+    # for ECDSA or for ECDH -- the intent is in the protocol, not in the file
+    # -- so a scanner reading keys cannot tell them apart, and an "ECDH"
+    # verdict was a promise with no path to it. The reachability check in the
+    # selftest found it on its first run, after it had been written to catch
+    # the X25519 case. The ECDSA verdict below names both uses instead, so a
+    # reader is not left thinking an ECDH key was missed.
     "Ed25519":  ("Shor", "critical", "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)"),
     "Ed448":    ("Shor", "critical", "ML-DSA (FIPS 204)"),
     "X25519":   ("Shor", "critical", "ML-KEM (FIPS 203)"),
@@ -111,13 +119,18 @@ def _ssh_fields(blob: bytes, want: int):
     return out, off
 
 
+# SSH key-type names, at module scope so the reachability check below can
+# read them: an algorithm this tool judges must be one it can name.
+SSH_NAMES = {"ssh-rsa": "RSA", "ssh-ed25519": "Ed25519", "ssh-dss": "DSA"}
+
+
 def _ssh_blob_algorithm(blob: bytes):
     """(algorithm, bits, kind) from an SSH public key blob, or None."""
     head = _ssh_fields(blob, 1)
     if head is None:
         return None
     kind = head[0][0].decode("ascii", "replace")
-    mapping = {"ssh-rsa": "RSA", "ssh-ed25519": "Ed25519", "ssh-dss": "DSA"}
+    mapping = SSH_NAMES
     algo = mapping.get(kind) or ("ECDSA" if kind.startswith("ecdsa-") else None)
     if algo is None:
         return None
@@ -270,6 +283,36 @@ def _dsa_prime_bits(body: bytes):
     return None
 
 
+# OIDs, matched as raw DER bytes so no X.509 parser is needed.
+OIDS = {
+    b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01": ("RSA", None),
+    b"\x2a\x86\x48\xce\x3d\x02\x01":         ("ECDSA", None),
+    b"\x2b\x65\x6e":                         ("X25519", 256),
+    b"\x2b\x65\x6f":                         ("X448", 448),
+    b"\x2b\x65\x70":                         ("Ed25519", 256),
+    b"\x2b\x65\x71":                         ("Ed448", 448),
+    # X25519 (1.3.101.110) and X448 (1.3.101.111) sit immediately
+    # before Ed25519 (.112) and Ed448 (.113), and only the two
+    # signature curves were here. QUANTUM_BROKEN has listed X25519
+    # since the file was written, so the table of ANSWERS was wider
+    # than the table of QUESTIONS: a reader of the source saw X25519
+    # handled, and an independent review found an X25519 keypair
+    # scanned as "0 critical, 0 weakened", exit 0. Both halves of the
+    # keypair, not just the public one.
+    #
+    # X25519 is Diffie-Hellman on Curve25519. Shor breaks it outright,
+    # and it is the key exchange in TLS 1.3, WireGuard, Signal and
+    # modern SSH, so a false clean here is the worst answer this tool
+    # can give: a migration would skip exactly the keys most exposed
+    # to harvest-now-decrypt-later.
+    b"\x2a\x86\x48\xce\x38\x04\x01":         ("DSA", None),
+    b"\x2b\x81\x04\x00\x0a":                 ("secp256k1", 256),
+    b"\x2a\x86\x48\xce\x3d\x03\x01\x07":     ("ECDSA", 256),
+    b"\x2b\x81\x04\x00\x22":                 ("ECDSA", 384),
+    b"\x2b\x81\x04\x00\x23":                 ("ECDSA", 521),
+}
+
+
 def _pem_algorithm(label: bytes, body: bytes):
     """Identify from the PEM label, and from the DER when the label is generic."""
     lab = label.decode()
@@ -318,23 +361,7 @@ PKCS12_OID = b"\x2a\x86\x48\x86\xf7\x0d\x01\x0c"
 
 def _der_algorithm(der: bytes):
     """Identify a key or certificate from DER bytes by its algorithm OIDs."""
-    # OIDs, matched as raw DER bytes so no X.509 parser is needed.
-    oids = {
-        b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01": ("RSA", None),
-        b"\x2a\x86\x48\xce\x3d\x02\x01":         ("ECDSA", None),
-        b"\x2b\x65\x70":                         ("Ed25519", 256),
-        b"\x2b\x65\x71":                         ("Ed448", 448),
-        # X25519 and X448 (RFC 8410: 1.3.101.110 and .111) were in the
-        # verdict table above and in no OID table, so an X25519 public key
-        # in PEM came back with zero findings and exit 0. Found by Codex.
-        b"\x2b\x65\x6e":                         ("X25519", 256),
-        b"\x2b\x65\x6f":                         ("X448", 448),
-        b"\x2a\x86\x48\xce\x38\x04\x01":         ("DSA", None),
-        b"\x2b\x81\x04\x00\x0a":                 ("secp256k1", 256),
-        b"\x2a\x86\x48\xce\x3d\x03\x01\x07":     ("ECDSA", 256),
-        b"\x2b\x81\x04\x00\x22":                 ("ECDSA", 384),
-        b"\x2b\x81\x04\x00\x23":                 ("ECDSA", 521),
-    }
+    oids = OIDS
     best = (None, None)
     for oid, who in oids.items():
         if oid in der:
@@ -559,6 +586,31 @@ def selftest() -> int:
     # The skip path, asserted before taking it. On a machine that HAS
     # openssl this is the only thing that exercises the branch, and the
     # branch is where this file used to report PASS having scanned nothing.
+    # ---- the table of ANSWERS must not be wider than the table of QUESTIONS.
+    # QUANTUM_BROKEN listed X25519 from the day this file was written, while
+    # the OID table held only the two SIGNATURE curves. So the source read as
+    # though X25519 were covered, and an independent review scanned a real
+    # X25519 keypair and got "0 critical, 0 weakened", exit 0 -- a false clean
+    # on the key exchange used by TLS 1.3, WireGuard, Signal and modern SSH.
+    #
+    # Adding two OIDs fixes those two. This check is the reason it cannot
+    # happen again for a third: every algorithm this tool claims to judge must
+    # be one it can actually NAME from a file, and a verdict with no path to
+    # it is a promise with nothing behind it.
+    reachable = {a for a, _ in OIDS.values()}
+    reachable |= {"DH"}          # matched by PEM label, not by OID
+    reachable |= set(SSH_NAMES.values())
+    unreachable = sorted(set(QUANTUM_BROKEN) - reachable)
+    check(f"every algorithm with a verdict can be recognised from a file "
+          f"(unreachable: {unreachable or 'none'})", not unreachable)
+    # And the reverse, which is the cheaper mistake but still a wrong answer:
+    # a recognised algorithm with no verdict would be scanned and reported as
+    # nothing at all.
+    unjudged = sorted(reachable - set(QUANTUM_BROKEN) - set(SYMMETRIC)
+                      - {"DH"})
+    check(f"and every algorithm it can recognise has a verdict "
+          f"(unjudged: {unjudged or 'none'})", not unjudged)
+
     msg, rc = _openssl_or_skip(lambda _n: None)
     check(f"with no openssl this reports SKIP (77), never success (saw {rc})",
           rc == 77)
@@ -604,6 +656,25 @@ def selftest() -> int:
             if sh("openssl", "rsa", "-in", f"{d}/pkcs8-{bits}.pem", "-pubout",
                   "-out", f"{d}/spki-{bits}.pem"):
                 matrix[f"spki-{bits}.pem"] = bits       # BEGIN PUBLIC KEY
+    # The X25519 keypair an independent review scanned as clean. Both halves,
+    # because the public key is the one that sits in configs and the private
+    # one is the one a migration has to replace.
+    for alg, size in (("X25519", 256), ("X448", 448)):
+        if not sh("openssl", "genpkey", "-algorithm", alg, "-out", f"{d}/{alg}.pem"):
+            continue
+        priv = scan_file(os.path.join(d, f"{alg}.pem"))
+        check(f"a real {alg} private key is found and critical",
+              any(r.get("algorithm") == alg and r["severity"] == "critical"
+                  for r in priv))
+        if sh("openssl", "pkey", "-in", f"{d}/{alg}.pem", "-pubout",
+              "-out", f"{d}/{alg}.pub"):
+            pub = scan_file(os.path.join(d, f"{alg}.pub"))
+            check(f"and so is the {alg} PUBLIC key, which is what sits in "
+                  f"configs", any(r.get("algorithm") == alg and
+                                  r["severity"] == "critical" for r in pub))
+            check(f"and its size is {size}, not guessed",
+                  any(r.get("bits") == size for r in pub))
+
     check(f"generated {len(matrix)} RSA key(s) across encodings and sizes",
           len(matrix) >= 6)
     wrong = []

@@ -188,11 +188,6 @@ MUTATIONS = [
      '["ldd", "/bin/ls"], capture_output=True, text=True, timeout=60)',
      '["ldd", "/bin/ls"], capture_output=True, text=True)',
      ["tools/guards/test_guards.py"]),
-    # Codex, 2026-12-06: an X25519 public key gave zero findings, exit 0.
-    ("an X25519 key-exchange key is misread again",
-     "tools/dezh/dezhscan.py",
-     '("X25519", 256),', '("Ed25519", 256),',
-     ["tools/dezh/dezhscan.py", "--selftest"]),
     # Codex, 2026-12-06: a run killed by SIGTERM (-15) was reported caught.
     ("a mutant killed by a signal is counted as caught again",
      "tools/mutate.py",
@@ -320,6 +315,15 @@ MUTATIONS = [
      '          "was never read.")\n    return 77',
      '          "was never read.")\n    return 0',
      ["tools/skillcheck.py", "--selftest"]),
+    # A verdict with no path to it. QUANTUM_BROKEN listed X25519 while the
+    # OID table held only the signature curves, so a real X25519 keypair
+    # scanned as "0 critical", exit 0 -- the key exchange of TLS 1.3,
+    # WireGuard and Signal, reported clean.
+    ("the scanner advertises a verdict it cannot reach", "tools/dezh/dezhscan.py",
+     'b"\\x2b\\x65\\x6e":                         ("X25519", 256),',
+     '# removed:                                   ("X25519", 256),',
+     ["tools/dezh/dezhscan.py", "--selftest"]),
+
     # And the pixel check that silently became a pass.
     ("the logo pixel check reads a clean pass when it cannot open a file",
      "tools/brandcheck.py", "        return None\n    out = []",

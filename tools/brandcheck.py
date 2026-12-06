@@ -157,6 +157,7 @@ def check(index_path=INDEX, logos_dir=LOGOS, skills_dir=None):
 def selftest() -> int:
     import tempfile, shutil
     ok = []
+    skipped = []
 
     def c(n, v):
         ok.append(bool(v)); print(f"  {'PASS' if v else 'FAIL'}  {n}")
@@ -245,7 +246,14 @@ def selftest() -> int:
           "check's known blind spot",
           not any("tight.png" in x for x in _pixel_problems(d)))
     except ImportError:
+        # Not a pass and not a failure. An independent review on a machine
+        # without Pillow got brandcheck's own selftest reporting 7/8 -- the
+        # main run skipped correctly, and then the selftest of the same tool
+        # counted the unrun check as a failed property. A missing dependency
+        # is a precondition, not a defect, and these two answers were on
+        # opposite sides of that line in one file.
         print("  SKIP  the pixel checks need Pillow")
+        skipped.append("the pixel checks need Pillow")
 
     # The could-not-look path, asserted where Pillow IS present -- the branch
     # no test could reach was the branch that was wrong. It returned an empty
@@ -275,7 +283,10 @@ def selftest() -> int:
       f"(unlooked: {blind_stats.get('unlooked')})", bool(blind_stats.get("unlooked")))
 
     g = sum(1 for x in ok if x)
-    print(f"{g}/{len(ok)} brand index properties verified")
+    tail = f", {len(skipped)} skipped" if skipped else ""
+    print(f"{g}/{len(ok)} brand index properties verified{tail}")
+    for sk in skipped:
+        print(f"  not run: {sk}")
     return 0 if g == len(ok) else 1
 
 
