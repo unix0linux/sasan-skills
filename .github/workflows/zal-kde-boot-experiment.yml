@@ -1,0 +1,55 @@
+name: ZAL KDE boot experiment
+on:
+  push:
+    branches: [test/zal-kde-boot-762e7a3]
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install build and emulation tools on the runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso cpio zstd qemu-system-x86 busybox-static linux-image-generic
+      - name: Build the graphical ISO
+        run: |
+          mkdir -p evidence
+          sudo env SUITE=trixie sh tools/liveiso/build_zal_desk.sh "$RUNNER_TEMP/zal-desk.iso" | tee evidence/build.txt
+          sha256sum "$RUNNER_TEMP/zal-desk.iso" > evidence/iso-sha256.txt
+      - name: Boot the ISO and collect the actual display
+        run: |
+          set -euo pipefail
+          qemu-system-x86_64 -accel tcg -m 4096 -smp 2 -boot d -cdrom "$RUNNER_TEMP/zal-desk.iso" -display none -vga std -monitor unix:"$RUNNER_TEMP/zal-monitor",server=on,wait=off -serial file:evidence/serial.txt -no-reboot > evidence/qemu.txt 2>&1 &
+          qemu_pid=$!
+          trap 'kill "$qemu_pid" 2>/dev/null || true' EXIT
+          python3 - <<'PY'
+          import os, pathlib, socket, time
+          serial = pathlib.Path('evidence/serial.txt')
+          monitor = pathlib.Path(os.environ['RUNNER_TEMP']) / 'zal-monitor'
+          for _ in range(90):
+              log = serial.read_text(errors='replace') if serial.exists() else ''
+              if any(line.startswith('ZAL-DESK-RENDERED mission=deskseed') for line in log.splitlines()):
+                  break
+              time.sleep(5)
+          shot = pathlib.Path('evidence/kde-display.ppm').resolve()
+          with socket.socket(socket.AF_UNIX) as conn:
+              conn.connect(str(monitor))
+              conn.sendall(f'screendump {shot}\n'.encode())
+              for _ in range(20):
+                  if shot.exists() and shot.stat().st_size > 10000:
+                      break
+                  time.sleep(0.25)
+          assert shot.exists(), 'QEMU did not capture a display image'
+          assert any(line.startswith('ZAL-DESK-RENDERED mission=deskseed') for line in log.splitlines()), 'No ZAL desktop marker after boot; inspect serial and screen'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zal-kde-boot-evidence
+          path: evidence/
+          if-no-files-found: warn
