@@ -238,6 +238,24 @@ MUTATIONS = [
      "found += [what for what, rx in _SHAPES if rx.search(value)]",
      "found += [rx.search(value).group(0) for what, rx in _SHAPES if rx.search(value)]",
      ["tools/asha.py", "--selftest"]),
+    # livechat runs two PAID models. Its exits were checked as strings until
+    # 2026-12-07, and this first mutation -- the review's own -- passed every
+    # one of them.
+    ("the stop file and Ctrl-C no longer stop a paid chat",
+     "tools/livechat.py",
+     '        if stopping["now"] or os.path.exists(STOP):',
+     '        if False and (stopping["now"] or os.path.exists(STOP)):',
+     ["tools/livechat.py", "selftest"]),
+    ("Ctrl-C is caught and ignored by the paid chat",
+     "tools/livechat.py",
+     '        stopping["now"] = True\n',
+     "        pass\n",
+     ["tools/livechat.py", "selftest"]),
+    ("the paid chat keeps calling after two failures in a row",
+     "tools/livechat.py",
+     "            if fails >= 2:",
+     "            if False:",
+     ["tools/livechat.py", "selftest"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",
