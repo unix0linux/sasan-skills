@@ -256,6 +256,18 @@ MUTATIONS = [
      "            if fails >= 2:",
      "            if False:",
      ["tools/livechat.py", "selftest"]),
+    # zal.py records every message through asha.py. Until 2026-12-07 a missing
+    # asha.py made it accept everything, silently. Both halves, as they were.
+    ("zal.py carries on with no validator when asha.py is missing again",
+     "tools/zalos/zal.py",
+     "except ImportError as _e:\n    raise ImportError(",
+     "except ImportError as _e:\n    _asha_validate = None\nif False:\n    raise ImportError(",
+     ["tools/zalos/test_zalos.py"]),
+    ("no validator reads as every message valid again",
+     "tools/zalos/zal.py",
+     '        return False, ["no validator is loaded, so this message cannot be accepted"]',
+     "        return True, []",
+     ["tools/zalos/test_zalos.py"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",

@@ -14,10 +14,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))          # ledger
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))      # tools/asha.py
 from ledger import Ledger, brier, calibration, scoreboard, skill_vs_base_rate
+# No fallback. This used to be `except ImportError: _asha_validate = None`,
+# and valid() then returned (True, []) for everything: with tools/asha.py
+# missing, a message with no sender and kind=GARBAGE was recorded as valid,
+# and nothing anywhere said validation was off. A validator that cannot be
+# loaded is not a validator that said yes. So the import stops here, loudly,
+# and says what it looked for -- including when asha.py is present but
+# cannot itself be imported.
 try:
     from asha import validate as _asha_validate
-except ImportError:
-    _asha_validate = None
+except ImportError as _e:
+    raise ImportError(
+        "zal.py records every message through tools/asha.py's validator and "
+        f"could not import it from {Path(__file__).resolve().parents[1]} ({_e}). "
+        "Running without it would record any message as valid, so it does not "
+        "run. Keep asha.py one directory above zalos/, as in this repository "
+        "and in the image's /opt/zal/tools.") from _e
 
 def valid(m):
     """Accept either ASHA validator shape: bool (0.1) or list-of-errors (MIRAS tools/asha.py).
@@ -25,7 +37,9 @@ def valid(m):
     ZAL OS 0.1 did `if not validate(m): raise`, which breaks against a validator that
     returns [] for a valid message. This adapter is why the two can be mixed safely.
     """
-    if _asha_validate is None: return True, []
+    # Reachable only if something sets it to None after import. Even then, no.
+    if _asha_validate is None:
+        return False, ["no validator is loaded, so this message cannot be accepted"]
     r = _asha_validate(m)
     if isinstance(r, bool): return r, ([] if r else ["invalid ASHA message"])
     return (not r), list(r)
