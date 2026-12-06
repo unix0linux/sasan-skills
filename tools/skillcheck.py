@@ -92,8 +92,19 @@ def _yaml_or_skip():
 
 def selftest():
     import tempfile
-    d = tempfile.mkdtemp(); r = []
+    d = tempfile.mkdtemp(); r = []; skipped = []
     def t(n, c): r.append((n, bool(c)))
+
+    # Without PyYAML no frontmatter can be parsed, so every check below that
+    # reads a skill is a precondition failure, not a defect. An independent
+    # review on such a machine got 4/9 here while the MAIN run skipped
+    # correctly -- the two answers were on opposite sides of that line in one
+    # file. The selftest now stops where the data stops.
+    import sys as _sys
+    if getattr(_sys.modules[__name__], "yaml", None) is None:
+        print("SKIP: PyYAML is not installed, so no frontmatter can be read. "
+              "Every check below would be a verdict on text never parsed.")
+        return 77
 
     # The no-PyYAML path, asserted on a machine that HAS PyYAML -- the branch
     # no test could reach was the branch that was wrong. It exited 0, so the

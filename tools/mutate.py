@@ -194,6 +194,15 @@ MUTATIONS = [
     ("skillcheck with no PyYAML reports PASS having read no skill",
      "tools/skillcheck.py", "    return 77", "    return 0",
      ["tools/skillcheck.py", "--selftest"]),
+    # A verdict with no path to it. QUANTUM_BROKEN listed X25519 while the
+    # OID table held only the signature curves, so a real X25519 keypair
+    # scanned as "0 critical", exit 0 -- the key exchange of TLS 1.3,
+    # WireGuard and Signal, reported clean.
+    ("the scanner advertises a verdict it cannot reach", "tools/dezh/dezhscan.py",
+     'b"\\x2b\\x65\\x6e":                         ("X25519", 256),',
+     '# removed:                                   ("X25519", 256),',
+     ["tools/dezh/dezhscan.py", "--selftest"]),
+
     # And the pixel check that silently became a pass.
     ("the logo pixel check reads a clean pass when it cannot open a file",
      "tools/brandcheck.py", "        return None\n    out = []",
