@@ -64,7 +64,18 @@ def _pixel_problems(logos_dir):
     try:
         from PIL import Image
     except ImportError:
-        return []          # reported as skipped by the caller's stats, not passed
+        # This used to `return []` under a comment saying it was "reported as
+        # skipped by the caller's stats, not passed". It was not: an empty
+        # problem list IS a pass, and the comment described an intention
+        # rather than the code. A run on another machine then found that CI
+        # never installed Pillow at all, so the pixel check added for the
+        # logo crops had never once run in an automated build -- it passed
+        # silently every time.
+        #
+        # None, not []. The caller must be able to tell "I looked and found
+        # nothing" from "I could not look", because brandcheck's claim is
+        # that the marks are right and it cannot make that claim unseen.
+        return None
     out = []
     if not os.path.isdir(logos_dir):
         return out
@@ -109,6 +120,7 @@ def check(index_path=INDEX, logos_dir=LOGOS, skills_dir=None):
 
     on_disk = {f[:-4] for f in os.listdir(logos_dir)} if os.path.isdir(logos_dir) else set()
     claimed, skills_named = set(), set()
+    unlooked = []   # checks that could not run: never silently a pass
 
     for name, ent in idx.items():
         logo = ent.get("logo")
@@ -130,10 +142,16 @@ def check(index_path=INDEX, logos_dir=LOGOS, skills_dir=None):
     for f in sorted(on_disk - claimed):
         problems.append(f"brand/logos/{f}.png is on disk and claimed by nobody")
 
-    problems.extend(_pixel_problems(logos_dir))
+    pixel = _pixel_problems(logos_dir)
+    if pixel is None:
+        unlooked.append("the marks themselves were not opened: Pillow is not "
+                        "installed, so no crop was checked")
+    else:
+        problems.extend(pixel)
 
     return problems, {"identities": len(idx), "logos_on_disk": len(on_disk),
-                      "with_logo": len(claimed), "without": len(idx) - len(claimed)}
+                      "with_logo": len(claimed), "without": len(idx) - len(claimed),
+                      "unlooked": unlooked}
 
 
 def selftest() -> int:
@@ -229,6 +247,28 @@ def selftest() -> int:
     except ImportError:
         print("  SKIP  the pixel checks need Pillow")
 
+    # The could-not-look path, asserted where Pillow IS present -- the branch
+    # no test could reach was the branch that was wrong. It returned an empty
+    # problem list, which reads as a clean pass, under a comment claiming it
+    # was reported as a skip.
+    import builtins
+    _imp = builtins.__import__
+
+    def _no_pil(name, *a, **k):
+        if name == "PIL" or name.startswith("PIL."):
+            raise ImportError("blocked for this check")
+        return _imp(name, *a, **k)
+
+    builtins.__import__ = _no_pil
+    try:
+        blind = _pixel_problems(LOGOS)
+    finally:
+        builtins.__import__ = _imp
+    c("without Pillow the pixel check says it could not look, rather than "
+      f"returning a clean pass (saw {blind!r})", blind is None)
+    c("and the caller turns that into a skip, not a pass",
+      check()[1].get("unlooked") == [])
+
     g = sum(1 for x in ok if x)
     print(f"{g}/{len(ok)} brand index properties verified")
     return 0 if g == len(ok) else 1
@@ -248,7 +288,19 @@ def main() -> int:
           f"{stats.get('without', 0)} still to draw.")
     if problems:
         print("The index does not describe the files on disk.")
-    return 1 if problems else 0
+        return 1
+    # An unrun check is reported as unrun, and 77 is this project's exit code
+    # for "I could not judge". Returning 0 here would print the same PASS
+    # line whether every mark had been opened or none had -- which is what
+    # happened in CI, where Pillow was never installed and the crop check
+    # therefore never ran a single time.
+    for u in stats.get("unlooked", []):
+        print(f"  SKIP: {u}")
+    if stats.get("unlooked"):
+        print("The index is consistent, but the pictures were not opened. "
+              "That is not the same claim.")
+        return 77
+    return 0
 
 
 if __name__ == "__main__":

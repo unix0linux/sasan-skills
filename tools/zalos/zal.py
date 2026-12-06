@@ -154,18 +154,50 @@ def run(goal, mem, model, agents=3, workers=2, stop=None, confidence=None):
     # The results of agents that did succeed are kept in every path: `results`
     # is never discarded on the way out, and `completed` counts it.
     decision = None
+    verdict_error = None
     if results and not halted():
         sample = json.dumps(results[:12], ensure_ascii=False)[:18000]
-        critique = model.ask("DAD: independent critique", f"Goal: {goal}\nUnverified proposals: {sample}")
-        mem.emit(mission, "DAD", "SIMORGH", "CHALLENGE", {"critique": critique}, evidence=["proposals"])
-        if not halted():
-            final = model.ask("AHURA: synthesis", f"Goal: {goal}\nProposals: {sample}\nCritique: {critique}\n"
-                              "Return a deliverable or plan, unresolved gaps, tests and next steps. No invented evidence.")
-            # re-checked AFTER the synthesis call, not only before it
+        # These two calls were outside every try, directly beneath a comment
+        # promising a terminal event in every path. An independent run on
+        # another machine pointed a model at this that answered the agents and
+        # then failed on the verdict, and got:
+        #
+        #   run RAISED: ConnectionError: the model went away mid-mission
+        #   messages: TASK, SPAWN, SPAWN, SPAWN, PROPOSE, PROPOSE, PROPOSE
+        #   terminal events: 0
+        #
+        # Zero, not one. Three agents had succeeded and their work went out
+        # with the exception. The claim sat in the same file it was broken in,
+        # which is the third time that has happened here -- the comment is
+        # written when the path is in mind, and the path nobody has in mind is
+        # the one that breaks.
+        #
+        # The exception still propagates: the caller must learn the run
+        # failed. What changes is that the log records the ending and the
+        # completed work survives it, because a mission whose record stops
+        # mid-sentence is indistinguishable from one still running.
+        try:
+            critique = model.ask("DAD: independent critique", f"Goal: {goal}\nUnverified proposals: {sample}")
+            mem.emit(mission, "DAD", "SIMORGH", "CHALLENGE", {"critique": critique}, evidence=["proposals"])
             if not halted():
-                status = "demo" if model.name == "demo" else ("partial" if errors or len(results) > 12 else "unverified")
-                decision = {"status": status, "result": final,
-                            "reviewed_proposals": min(12, len(results))}
+                final = model.ask("AHURA: synthesis", f"Goal: {goal}\nProposals: {sample}\nCritique: {critique}\n"
+                                  "Return a deliverable or plan, unresolved gaps, tests and next steps. No invented evidence.")
+                # re-checked AFTER the synthesis call, not only before it
+                if not halted():
+                    status = "demo" if model.name == "demo" else ("partial" if errors or len(results) > 12 else "unverified")
+                    decision = {"status": status, "result": final,
+                                "reviewed_proposals": min(12, len(results))}
+        except BaseException as exc:
+            # BaseException, so a KeyboardInterrupt also leaves a record.
+            # `aborted` is its own status and is never "unverified": a verdict
+            # that was never produced must not read like a weak one.
+            verdict_error = f"{type(exc).__name__}: {exc}"
+            mem.emit(mission, "ZAL", "SIMORGH", "STOP",
+                     {"status": "aborted", "completed": len(results),
+                      "verdict_error": verdict_error,
+                      "proposals_kept": results[:12]},
+                     evidence=["proposals"])
+            raise
 
     if decision is not None:
         final = decision["result"]; status = decision["status"]

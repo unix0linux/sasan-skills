@@ -68,10 +68,50 @@ def scaffold(name):
     d = json.dumps(f"Replace this: one sentence on when to use {name}, "
                    "long enough to trigger reliably and quoted so a colon cannot break the YAML.")
     return TEMPLATE.format(n=name, d=d, t=name.replace("-", " ").title())
+def _yaml_or_skip():
+    """77 when PyYAML is missing, None when it is here.
+
+    A function rather than two lines inside `if __name__ == "__main__"`,
+    because that is where it was and nothing could call it: the branch no
+    test could reach was the branch that was wrong. It exited 0, so the suite
+    printed "skills in this repository: PASS" without a single skill having
+    been read -- the same defect as 5c971d1 in dezhscan, in its sibling tool,
+    found by a run on another machine.
+
+    Refusing to judge and judging favourably are different answers and must
+    not share an exit code.
+    """
+    if yaml is not None:
+        return None
+    print("SKIP: PyYAML is not installed, so frontmatter cannot be parsed. "
+          "Install it with `python3 -m pip install pyyaml`. Reporting a "
+          "fatal issue for every skill here would be a verdict on text that "
+          "was never read.")
+    return 77
+
+
 def selftest():
     import tempfile
     d = tempfile.mkdtemp(); r = []
     def t(n, c): r.append((n, bool(c)))
+
+    # The no-PyYAML path, asserted on a machine that HAS PyYAML -- the branch
+    # no test could reach was the branch that was wrong. It exited 0, so the
+    # suite printed PASS without a single skill having been read.
+    global yaml
+    _real_yaml = yaml
+    try:
+        yaml = None
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = _yaml_or_skip()
+    finally:
+        yaml = _real_yaml
+    t(f"with no PyYAML this reports SKIP (77), never success (saw {code})",
+      code == 77)
+    t("and says how to install it, rather than exiting quietly",
+      "pyyaml" in buf.getvalue().lower())
     def w(sub, text):
         p = os.path.join(d, "skills", sub); os.makedirs(p, exist_ok=True)
         f = os.path.join(p, "SKILL.md"); open(f, "w", encoding="utf-8").write(text); return f
@@ -103,12 +143,9 @@ if __name__ == "__main__":
     a = ap.parse_args()
     if a.new: print(scaffold(a.new)); sys.exit(0)
     if a.selftest or not a.path: sys.exit(0 if selftest() else 1)
-    if yaml is None:
-        print("SKIP: PyYAML is not installed, so frontmatter cannot be parsed. "
-              "Install it with `python3 -m pip install pyyaml`. Reporting a "
-              "fatal issue for every skill here would be a verdict on text "
-              "that was never read.")
-        sys.exit(0)
+    _skip = _yaml_or_skip()
+    if _skip is not None:
+        sys.exit(_skip)
     files = glob.glob(os.path.join(a.path, "*", "SKILL.md")) or [a.path]
     bad = 0
     for f in sorted(files):

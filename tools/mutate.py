@@ -88,8 +88,8 @@ MUTATIONS = [
 
     ("a stop during synthesis still records a DECISION",
      "tools/zalos/zal.py",
-     "            # re-checked AFTER the synthesis call, not only before it\n            if not halted():",
-     "            if True:",
+     "                # re-checked AFTER the synthesis call, not only before it\n                if not halted():",
+     "                if True:",
      ["tools/zalos/test_zalos.py"]),
 
     ("an empty database looks like a working desktop",
@@ -180,6 +180,25 @@ MUTATIONS = [
      "tools/dezh/dezhscan.py",
      'generated"), 77', 'generated"), 0',
      ["tools/dezh/dezhscan.py", "--selftest"]),
+
+    # --- found by a run on another machine, on main. ---
+
+    # The verdict calls were outside every try, under a comment promising a
+    # terminal event in every path. A model that died mid-verdict produced
+    # ZERO, and the completed agents' work went out with the exception.
+    ("a model that dies on the verdict ends the mission with no record",
+     "tools/zalos/zal.py",
+     "        except BaseException as exc:", "        except ValueError as exc:",
+     ["tools/zalos/test_zalos.py"]),
+    # And the sibling of the dezhscan skip bug, in skillcheck.
+    ("skillcheck with no PyYAML reports PASS having read no skill",
+     "tools/skillcheck.py", "    return 77", "    return 0",
+     ["tools/skillcheck.py", "--selftest"]),
+    # And the pixel check that silently became a pass.
+    ("the logo pixel check reads a clean pass when it cannot open a file",
+     "tools/brandcheck.py", "        return None\n    out = []",
+     "        return []\n    out = []",
+     ["tools/brandcheck.py", "--selftest"]),
 ]
 
 

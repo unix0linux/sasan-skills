@@ -159,6 +159,17 @@ class TerminalState(unittest.TestCase):
         kinds = [_json.loads(r[0])["kind"] for r in rows]
         return [k for k in kinds if k in ("STOP", "DECISION")]
 
+    def _terminal_body(self, mem):
+        """The body of the single terminal message, so a test can ask WHAT it
+        said and not only that one exists -- which is the difference between
+        presence and behaviour."""
+        import json as _json
+        rows = mem.db.execute("SELECT data FROM messages").fetchall()
+        bodies = [_json.loads(r[0]) for r in rows]
+        term = [b for b in bodies if b["kind"] in ("STOP", "DECISION")]
+        self.assertEqual(len(term), 1, f"terminal events: {term}")
+        return term[0].get("body", term[0])
+
     def _stopfile(self, exists=True):
         """A real stop file, because halted() asks the Path whether it exists."""
         import tempfile, pathlib, os as _os
@@ -216,6 +227,84 @@ class TerminalState(unittest.TestCase):
         if res["status"] == "stopped":
             self.assertEqual(t, ["STOP"])
 
+    def test_a_model_that_dies_on_the_verdict_still_ends_the_mission(self):
+        """The two verdict calls were outside every try, directly beneath a
+        comment promising a terminal event in every path. A model that
+        answered the agents and then failed produced ZERO terminal events and
+        threw away the work of the agents that had succeeded:
+
+            run RAISED: ConnectionError: the model went away mid-mission
+            messages: TASK, SPAWN, SPAWN, SPAWN, PROPOSE, PROPOSE, PROPOSE
+            terminal events: 0
+
+        A mission whose record stops mid-sentence cannot be told apart from
+        one still running.
+        """
+        import zal
+        mem = self._mem()
+
+        class DiesOnVerdict:
+            name = "dies-on-verdict"
+
+            def ask(self, role, prompt):
+                if role.startswith(("DAD", "AHURA")):
+                    raise ConnectionError("the model went away mid-mission")
+                return f"proposal from {role}"
+
+        with self.assertRaises(ConnectionError):
+            zal.run("a goal", mem, DiesOnVerdict(), agents=3, workers=2)
+
+        t = self._terminals(mem)
+        self.assertEqual(len(t), 1, f"terminal events: {t}")
+        self.assertEqual(t, ["STOP"])
+
+        body = self._terminal_body(mem)
+        self.assertEqual(body.get("status"), "aborted")
+        self.assertIn("ConnectionError", body.get("verdict_error", ""))
+        # And the work that did succeed is in the record, not lost with the
+        # exception. Three agents answered before the verdict call.
+        self.assertTrue(body.get("proposals_kept"),
+                        "the completed agents' work went out with the error")
+        self.assertEqual(body.get("completed"), len(body["proposals_kept"]))
+
+    def test_an_aborted_verdict_never_reads_like_a_weak_one(self):
+        """`aborted` must not be reachable as `unverified`: a verdict that was
+        never produced and a verdict that is merely unproven are different
+        facts, and collapsing them is the fifth defect class."""
+        import zal
+        mem = self._mem()
+
+        class DiesOnVerdict:
+            name = "dies-on-verdict"
+
+            def ask(self, role, prompt):
+                if role.startswith("DAD"):
+                    raise RuntimeError("no")
+                return "p"
+
+        with self.assertRaises(RuntimeError):
+            zal.run("a goal", mem, DiesOnVerdict(), agents=2, workers=1)
+        body = self._terminal_body(mem)
+        self.assertNotIn(body.get("status"), ("unverified", "partial", "demo"))
+
+    def test_a_keyboard_interrupt_also_leaves_a_record(self):
+        """Caught as BaseException on purpose. An interrupted mission is the
+        one a person is most likely to come back to and ask what happened."""
+        import zal
+        mem = self._mem()
+
+        class Interrupted:
+            name = "interrupted"
+
+            def ask(self, role, prompt):
+                if role.startswith(("DAD", "AHURA")):
+                    raise KeyboardInterrupt
+                return "p"
+
+        with self.assertRaises(KeyboardInterrupt):
+            zal.run("a goal", mem, Interrupted(), agents=2, workers=1)
+        self.assertEqual(len(self._terminals(mem)), 1)
+
     def test_the_results_of_agents_that_completed_are_kept_when_stopped(self):
         import zal
         mem = self._mem()
@@ -224,16 +313,58 @@ class TerminalState(unittest.TestCase):
         self.assertIn("completed", res)
         self.assertGreaterEqual(res["completed"], 0)
 
-    def test_the_source_guarantees_one_terminal_emit(self):
-        """Structural, and stated as such: the two emits are in the two arms of
-        one if/else, so neither both nor neither can happen. This is a shape
-        check and is paired with the behavioural one above, not a substitute
-        for it."""
-        import inspect, zal, re
-        src = inspect.getsource(zal.run)
-        self.assertEqual(src.count('"DECISION"'), 1)
-        self.assertEqual(src.count('"STOP"'), 1)
-        self.assertIn("if decision is not None:", src)
+    def test_every_way_a_mission_can_end_emits_exactly_one_terminal_event(self):
+        """This replaces a test that counted the strings "STOP" and
+        "DECISION" in the source of run(), asserting one of each.
+
+        That test was the second defect class -- it asserted a SHAPE and
+        called it a guarantee -- and it failed in both directions at once. It
+        passed for two days while a model failing mid-verdict produced ZERO
+        terminal events, because the exception left before reaching either
+        emit; and then it FAILED on the fix for that, because handling a third
+        way to end needs a third emit. A shape check cannot tell a new ending
+        from a broken one.
+
+        So the property is asserted where it lives: drive run() down every
+        ending there is and count what reached the log.
+        """
+        import zal
+
+        class DiesOn:
+            def __init__(self, role):
+                self.role, self.name = role, "dies"
+
+            def ask(self, role, prompt):
+                if role.startswith(self.role):
+                    raise ConnectionError("gone")
+                return "p"
+
+        endings = [
+            ("completes", lambda m: zal.run("g", m, zal.Model("demo"),
+                                            agents=2, workers=1), None),
+            ("stopped before synthesis",
+             lambda m: zal.run("g", m, zal.Model("demo"), agents=2, workers=1,
+                               stop=self._stopfile(exists=True)), None),
+            ("critique call dies",
+             lambda m: zal.run("g", m, DiesOn("DAD"), agents=2, workers=1),
+             ConnectionError),
+            ("synthesis call dies",
+             lambda m: zal.run("g", m, DiesOn("AHURA"), agents=2, workers=1),
+             ConnectionError),
+            ("every agent fails",
+             lambda m: zal.run("g", m, DiesOn(""), agents=2, workers=1), None),
+        ]
+        for name, go, raises in endings:
+            with self.subTest(ending=name):
+                mem = self._mem()
+                if raises:
+                    with self.assertRaises(raises):
+                        go(mem)
+                else:
+                    go(mem)
+                t = self._terminals(mem)
+                self.assertEqual(len(t), 1,
+                                 f"{name}: terminal events {t}, want exactly 1")
 
     def test_a_stop_created_during_synthesis_prevents_the_decision(self):
         """Behavioural, because the structural version was fooled.
