@@ -221,6 +221,23 @@ MUTATIONS = [
      "Before=network-pre.target miras-mac.service\n",
      "After=tor.service network.target\n",
      ["tools/liveiso/torwallcheck.py", "--selftest"]),
+    # The message bus's secret filter, 2026-12-07. Each restores one defect of
+    # the pattern it replaced.
+    ("the bus lets an Anthropic or OpenAI project key through again",
+     "tools/asha.py",
+     'r"(?<![A-Za-z0-9])sk-(?:ant-|proj-|svcacct-|admin-)?[A-Za-z0-9_-]{16,}"',
+     'r"(?<![A-Za-z0-9])sk-[A-Za-z0-9]{16,}"',
+     ["tools/asha.py", "--selftest"]),
+    ("the bus refuses a sentence for containing the word password again",
+     "tools/asha.py",
+     '''r"\\b\\s*[:=]\\s*[\\"']?[^\\s\\"',;]{6,}"''',
+     'r"\\b"',
+     ["tools/asha.py", "--selftest"]),
+    ("the error that reports a secret repeats it again",
+     "tools/asha.py",
+     "found += [what for what, rx in _SHAPES if rx.search(value)]",
+     "found += [rx.search(value).group(0) for what, rx in _SHAPES if rx.search(value)]",
+     ["tools/asha.py", "--selftest"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",
