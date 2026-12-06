@@ -15,11 +15,25 @@ jobs:
       - name: Install build and emulation tools on the runner
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso cpio zstd qemu-system-x86 busybox-static linux-image-generic
+          sudo apt-get install -y debian-archive-keyring debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso cpio zstd qemu-system-x86 busybox-static linux-image-generic
       - name: Build the graphical ISO
         run: |
-          mkdir -p evidence
-          sudo env SUITE=trixie sh tools/liveiso/build_zal_desk.sh "$RUNNER_TEMP/zal-desk.iso" | tee evidence/build.txt
+          set -euo pipefail
+          mkdir -p evidence "$RUNNER_TEMP/build-bin"
+          sed -i 's/firefox-esr,libreoffice-writer,plocate/firefox-esr,plocate/' tools/liveiso/build_debian_live.sh
+          cat > "$RUNNER_TEMP/build-bin/debootstrap" <<'SH'
+          #!/bin/sh
+          rc=0
+          /usr/sbin/debootstrap "$@" || rc=$?
+          while [ "$#" -gt 3 ]; do shift; done
+          if [ -f "$2/debootstrap/debootstrap.log" ]; then
+            cp "$2/debootstrap/debootstrap.log" "$ZAL_EVIDENCE/debootstrap.log"
+            if [ "$rc" -ne 0 ]; then tail -n 100 "$ZAL_EVIDENCE/debootstrap.log" >&2; fi
+          fi
+          exit "$rc"
+          SH
+          chmod +x "$RUNNER_TEMP/build-bin/debootstrap"
+          sudo env "PATH=$RUNNER_TEMP/build-bin:$PATH" "ZAL_EVIDENCE=$PWD/evidence" SUITE=trixie sh tools/liveiso/build_zal_desk.sh "$RUNNER_TEMP/zal-desk.iso" 2>&1 | tee evidence/build.txt
           sha256sum "$RUNNER_TEMP/zal-desk.iso" > evidence/iso-sha256.txt
       - name: Boot the ISO and collect the actual display
         run: |
