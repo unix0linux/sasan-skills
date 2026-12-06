@@ -15,11 +15,12 @@ jobs:
       - name: Install build and emulation tools on the runner
         run: |
           sudo apt-get update
-          sudo apt-get install -y debian-archive-keyring debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso cpio zstd qemu-system-x86 busybox-static linux-image-generic
+          sudo apt-get install -y debian-archive-keyring debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools cpio zstd qemu-system-x86 busybox-static linux-image-generic
       - name: Build the graphical ISO
         run: |
           set -euo pipefail
           mkdir -p evidence "$RUNNER_TEMP/build-bin"
+          sed -i '/^grub-mkrescue /s/ >\/dev\/null 2>\&1$//' tools/liveiso/build_debian_live.sh
           cat > "$RUNNER_TEMP/build-bin/debootstrap" <<'SH'
           #!/bin/sh
           set -eu
