@@ -20,17 +20,27 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p evidence "$RUNNER_TEMP/build-bin"
-          sed -i 's/firefox-esr,libreoffice-writer,plocate/firefox-esr,plocate/' tools/liveiso/build_debian_live.sh
           cat > "$RUNNER_TEMP/build-bin/debootstrap" <<'SH'
           #!/bin/sh
-          rc=0
-          /usr/sbin/debootstrap "$@" || rc=$?
-          while [ "$#" -gt 3 ]; do shift; done
-          if [ -f "$2/debootstrap/debootstrap.log" ]; then
-            cp "$2/debootstrap/debootstrap.log" "$ZAL_EVIDENCE/debootstrap.log"
-            if [ "$rc" -ne 0 ]; then tail -n 100 "$ZAL_EVIDENCE/debootstrap.log" >&2; fi
-          fi
-          exit "$rc"
+          set -eu
+          variant=$1
+          packages=${2#--include=}
+          suite=$3
+          root=$4
+          mirror=$5
+          base=${packages%%,ca-certificates,*}
+          desktop=${packages#"$base",}
+          /usr/sbin/debootstrap "$variant" "--include=$base" "$suite" "$root" "$mirror" || {
+            cp "$root/debootstrap/debootstrap.log" "$ZAL_EVIDENCE/debootstrap.log"
+            tail -n 100 "$ZAL_EVIDENCE/debootstrap.log" >&2
+            exit 1
+          }
+          printf '#!/bin/sh\nexit 101\n' > "$root/usr/sbin/policy-rc.d"
+          chmod +x "$root/usr/sbin/policy-rc.d"
+          mount -t proc proc "$root/proc"
+          trap 'umount "$root/proc"; rm -f "$root/usr/sbin/policy-rc.d"' EXIT
+          chroot "$root" apt-get update
+          chroot "$root" env DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Use-Pty=0 install -y --no-install-recommends $(printf %s "$desktop" | tr , ' ')
           SH
           chmod +x "$RUNNER_TEMP/build-bin/debootstrap"
           sudo env "PATH=$RUNNER_TEMP/build-bin:$PATH" "ZAL_EVIDENCE=$PWD/evidence" SUITE=trixie sh tools/liveiso/build_zal_desk.sh "$RUNNER_TEMP/zal-desk.iso" 2>&1 | tee evidence/build.txt
