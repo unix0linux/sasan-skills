@@ -101,7 +101,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install astropy numpy sympy scipy cryptography pyyaml PyQt6
 ```
 
-**Run the suite before changing anything.** If it does not say 44/44 on the
+**Run the suite before changing anything.** If it does not say 45/45 on the
 new machine, that disagreement is itself a finding — take it to the council,
 do not paper over it. See §5.
 
