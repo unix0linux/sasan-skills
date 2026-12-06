@@ -21,7 +21,7 @@ If you remember one thing: **when you fix something, add a mutation.**
 Without one, a fix is only a claim.
 
 ```bash
-python3 -I tools/mutate.py --check     # must say 42/42
+python3 -I tools/mutate.py --check     # must say 44/44
 ```
 
 ---
@@ -238,7 +238,7 @@ blocks settings writes; the owner has to paste it.
 ```bash
 git clone https://github.com/unix0linux/sasan-skills && cd sasan-skills
 ./tools/run_all_tests.sh              # expect 45 passed, 0 failed, 0 skipped
-python3 -I tools/mutate.py --check    # expect 42/42
+python3 -I tools/mutate.py --check    # expect 44/44
 gh auth login                          # the council
 gh issue view 1 --repo unix0linux/zal-os-council --comments | tail -100
 ```

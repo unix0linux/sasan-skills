@@ -173,6 +173,21 @@ MUTATIONS = [
      "tools/claimcheck.py",
      "\"ok\": not parts,", "\"ok\": True,",
      ["tools/claimcheck/test_claimcheck.py"]),
+    # brandcheck's own test of this was vacuous with Pillow present and
+    # failed the correct behaviour without it, so until 2026-12-07 nothing
+    # could catch the blindness going silent again.
+    ("pictures that were never opened pass as checked again",
+     "tools/brandcheck.py",
+     '        unlooked.append("the marks themselves were not opened: Pillow is not "',
+     '        [].append("the marks themselves were not opened: Pillow is not "',
+     ["tools/brandcheck.py", "--selftest"]),
+    # test_guards skipped every test file, and test_kaveh.py held four
+    # subprocess calls with no timeout that nothing ever flagged.
+    ("a test file may block forever again, unseen by the timeout guard",
+     "tools/kaveh_t/test_kaveh.py",
+     '["ldd", "/bin/ls"], capture_output=True, text=True, timeout=60)',
+     '["ldd", "/bin/ls"], capture_output=True, text=True)',
+     ["tools/guards/test_guards.py"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",

@@ -34,12 +34,12 @@ def check(name: str, cond: bool, detail: str = "") -> None:
         FAILS.append(name)
 
 
-def tools() -> list[str]:
+def tools(include_tests: bool = False) -> list[str]:
     out = []
     for pat in ("tools/*.py", "tools/*/*.py"):
         for p in sorted(glob.glob(os.path.join(ROOT, pat))):
             base = os.path.basename(p)
-            if base.startswith("test_") or "/test_" in p:
+            if not include_tests and (base.startswith("test_") or "/test_" in p):
                 continue
             out.append(p)
     return out
@@ -60,7 +60,10 @@ BLOCKING = ("subprocess.run", "urlopen", "request.urlopen",
 
 def test_every_blocking_call_has_a_timeout() -> None:
     bad = []
-    for p in tools():
+    # Tests included, for this guard only: they were skipped, and
+    # test_kaveh.py carried four subprocess calls with no timeout that it
+    # never saw. A hung test hangs the suite exactly as a hung tool does.
+    for p in tools(include_tests=True):
         try:
             tree = ast.parse(open(p, encoding="utf-8").read())
         except SyntaxError:

@@ -100,9 +100,11 @@ def check_endpoints() -> dict:
         tree = ast.parse(read("tools/libcheck.py"))
         table = next(n.value for n in ast.walk(tree) if isinstance(n, ast.Assign)
                      and any(getattr(t, "id", "") == "ENDPOINTS" for t in n.targets))
-        called = {ALIASES.get(e.elts[0].value.lower(), e.elts[0].value.lower())
-                  for e in table.elts}
-    except (OSError, SyntaxError, StopIteration, AttributeError) as e:
+        # literal_eval, not .value: a string node is ast.Str with .s before
+        # 3.8, and the first version of this crashed there.
+        called = {ALIASES.get(row[0].lower(), row[0].lower())
+                  for row in ast.literal_eval(table)}
+    except (OSError, SyntaxError, StopIteration, AttributeError, ValueError) as e:
         return {"name": label, "ok": False,
                 "detail": f"could not read ENDPOINTS from tools/libcheck.py: {e}"}
 

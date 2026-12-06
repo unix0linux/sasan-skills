@@ -262,12 +262,17 @@ def selftest() -> int:
     builtins.__import__ = _no_pil
     try:
         blind = _pixel_problems(LOGOS)
+        # Inside the block. This used to call check() AFTER Pillow was
+        # restored and assert unlooked == []: with Pillow installed it
+        # measured nothing, and without Pillow it failed the very behaviour
+        # it was written to protect -- the right answer, called a FAIL.
+        blind_stats = check()[1]
     finally:
         builtins.__import__ = _imp
     c("without Pillow the pixel check says it could not look, rather than "
       f"returning a clean pass (saw {blind!r})", blind is None)
-    c("and the caller turns that into a skip, not a pass",
-      check()[1].get("unlooked") == [])
+    c("and the caller turns that into a skip, not a pass "
+      f"(unlooked: {blind_stats.get('unlooked')})", bool(blind_stats.get("unlooked")))
 
     g = sum(1 for x in ok if x)
     print(f"{g}/{len(ok)} brand index properties verified")
