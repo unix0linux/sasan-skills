@@ -69,6 +69,7 @@ run "desktop data layer"             $PY -I tools/zalos/deskdata.py --selftest
 run "desktop seed (known mission)"   $PY -I tools/zalos/deskseed.py --selftest
 run "desktop render marker"          $PY -I tools/zalos/deskmarker.py --selftest
 run "desk image wiring"              $PY -I tools/liveiso/deskwiring.py --selftest
+run "privacy firewall, run for real" $PY -I tools/liveiso/torwallcheck.py --selftest
 run "the test runner itself"         $PY -I tools/runnercheck.py --selftest
 run "post-quantum key scanner"       $PY -I tools/dezh/dezhscan.py --selftest
 run "the mutation harness itself"    $PY -I tools/mutate.py --selftest

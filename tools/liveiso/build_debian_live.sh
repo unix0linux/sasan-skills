@@ -170,7 +170,8 @@ M
 Description=Randomise hardware addresses before networking
 Before=network-pre.target network.target
 Wants=network-pre.target
-After=systemd-udevd.service
+After=systemd-udevd.service miras-torwall.service
+Requires=miras-torwall.service
 [Service]
 Type=oneshot
 ExecStartPre=/bin/sleep 2
@@ -192,48 +193,108 @@ SocksPort 127.0.0.1:9050
 T
   cat > "$ROOTFS/usr/local/sbin/miras-torwall" <<'F'
 #!/bin/sh
-# Transparent Tor routing. Anything that is not Tor, loopback or LAN is dropped,
-# so a misconfigured program fails closed instead of leaking to the clear net.
-TOR_UID="$(id -u debian-tor 2>/dev/null || echo 0)"
+# Transparent Tor routing, failing CLOSED. Anything that is not Tor or loopback
+# is dropped, on both IPv4 and IPv6, and any step that cannot be completed takes
+# the interfaces down rather than leaving them on whatever was there before.
+#
+# Run by tools/liveiso/torwallcheck.py with stand-ins for iptables, ip6tables,
+# id and ip, so every claim below is asserted against what this script DOES.
+# A 2026-12-07 review found, and that check reproduced, that the previous
+# version: had no IPv6 rule at all; fell back to uid 0 -- ACCEPTing root to the
+# open network -- when the debian-tor user was missing; exempted the whole LAN
+# at the top of the nat chain, so .onion addresses (mapped into 10.192.0.0/10,
+# inside 10/8) never reached Tor; and said "never leak out" over a rule that
+# ACCEPTed LAN traffic in the clear.
+PROC="${MIRAS_PROC:-/proc}"
+SYSNET="${MIRAS_SYSNET:-/sys/class/net}"
+
+fail_closed() {
+  for i in $(ls "$SYSNET" 2>/dev/null | grep -v '^lo$'); do
+    ip link set dev "$i" down 2>/dev/null
+  done
+  echo "MIRAS-TORWALL-FAILED-CLOSED: $1"
+  exit 1
+}
+
 # modules.dep must be rebuilt in the live system, or modprobe cannot resolve
 # nf_nat and iptable_nat and the nat table silently never appears.
 depmod -a 2>/dev/null || true
 # netfilter lives in modules; load them first or every rule fails with a
 # confusing "Table does not exist" that looks like an iptables bug.
 for m in x_tables ip_tables iptable_filter iptable_nat nf_nat nf_conntrack \
-         xt_owner xt_state xt_conntrack xt_REDIRECT nft_compat; do
+         xt_owner xt_state xt_conntrack xt_REDIRECT nf_tables nft_compat \
+         ip6_tables ip6table_filter ipv6; do
   modprobe "$m" 2>/dev/null || true
 done
-if ! iptables -L -n >/dev/null 2>&1; then
-  echo "MIRAS-TORWALL-UNAVAILABLE: netfilter not usable on this kernel"
-  exit 1
+
+# 1. IPv4: the policies first, so there is no moment with rules flushed and
+#    the policy still ACCEPT.
+iptables -P OUTPUT DROP && iptables -P INPUT DROP && iptables -P FORWARD DROP \
+  || fail_closed "IPv4 netfilter is not usable on this kernel"
+iptables -F && iptables -t nat -F || fail_closed "IPv4 rules could not be flushed"
+
+# 2. IPv6: Tor's TransPort here is IPv4, so nothing may leave over IPv6 at all.
+#    Firewalled where ip6tables works, switched off where the kernel allows it,
+#    and if neither, nothing leaves.
+v6=0
+if ip6tables -P OUTPUT DROP 2>/dev/null && ip6tables -P INPUT DROP 2>/dev/null \
+   && ip6tables -P FORWARD DROP 2>/dev/null; then
+  ip6tables -F 2>/dev/null
+  ip6tables -A INPUT  -i lo -j ACCEPT 2>/dev/null
+  ip6tables -A OUTPUT -o lo -j ACCEPT 2>/dev/null
+  v6=1
 fi
+for k in all default; do
+  f="$PROC/sys/net/ipv6/conf/$k/disable_ipv6"
+  [ -w "$f" ] && echo 1 > "$f" && v6=1
+done
+[ "$v6" = 1 ] || fail_closed "IPv6 could be neither firewalled nor switched off"
+
+# 3. Tor's own user is the only one allowed out. No fallback: the old
+#    `|| echo 0` made a missing user mean root.
+TOR_UID="$(id -u debian-tor 2>/dev/null)"
+case "$TOR_UID" in ''|0|*[!0-9]*) fail_closed "no debian-tor user to exempt" ;; esac
+
 set -e
-iptables -F; iptables -t nat -F
-iptables -P INPUT DROP; iptables -P FORWARD DROP; iptables -P OUTPUT DROP
 iptables -A INPUT  -i lo -j ACCEPT
 iptables -A OUTPUT -o lo -j ACCEPT
 iptables -A INPUT  -m state --state ESTABLISHED,RELATED -j ACCEPT
 iptables -A OUTPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
-# Tor itself may reach the network
 iptables -A OUTPUT -m owner --uid-owner "$TOR_UID" -j ACCEPT
-# everything else is redirected into Tor
+
+# 4. nat, in order: Tor's traffic untouched; .onion addresses into Tor BEFORE
+#    any local exception, because 10.192.0.0/10 lies inside 10.0.0.0/8;
+#    loopback untouched; then, only if opted in, the LAN; then DNS and TCP into Tor.
 iptables -t nat -A OUTPUT -m owner --uid-owner "$TOR_UID" -j RETURN
+iptables -t nat -A OUTPUT -d 10.192.0.0/10 -p tcp --syn -j REDIRECT --to-ports 9040
+iptables -t nat -A OUTPUT -d 127.0.0.0/8 -j RETURN
+# The local network is reachable only with `miras.lan` on the kernel command
+# line. It is then reached directly, NOT through Tor: a printer or a router
+# sees this machine. That is a choice the person booting makes, not a default.
+if grep -qw miras.lan "$PROC/cmdline" 2>/dev/null; then
+  for n in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+    iptables -t nat -A OUTPUT -d "$n" -j RETURN
+    iptables -A OUTPUT -d "$n" -j ACCEPT
+  done
+  echo "MIRAS-TORWALL-LAN: the local network is reachable directly, outside Tor"
+fi
 iptables -t nat -A OUTPUT -p udp --dport 53 -j REDIRECT --to-ports 5353
 iptables -t nat -A OUTPUT -p tcp --syn -j REDIRECT --to-ports 9040
-# private ranges are never sent to Tor and never leak out
-for n in 127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
-  iptables -t nat -I OUTPUT -d "$n" -j RETURN
-  iptables -I OUTPUT -d "$n" -j ACCEPT
-done
 echo "MIRAS-TORWALL-ACTIVE"
 F
   chmod +x "$ROOTFS/usr/local/sbin/miras-torwall"
+  # Before the network, not after it. This unit used to be After=network.target
+  # in multi-user, while miras-mac brought every interface UP at sysinit: the
+  # window between them had no rule at all. It needs Tor's USER, not Tor
+  # running, so it can go first; and miras-mac now Requires it, so if the wall
+  # fails the interfaces are never brought up.
   cat > "$ROOTFS/etc/systemd/system/miras-torwall.service" <<'U'
 [Unit]
 Description=Force all traffic through Tor, fail closed
-After=tor.service network.target
-Wants=tor.service
+DefaultDependencies=no
+After=local-fs.target systemd-modules-load.service
+Before=network-pre.target miras-mac.service
+Wants=network-pre.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/miras-torwall
@@ -241,7 +302,7 @@ RemainAfterExit=yes
 StandardOutput=journal+console
 StandardError=journal+console
 [Install]
-WantedBy=multi-user.target
+WantedBy=sysinit.target
 U
   # 5. wipe RAM on shutdown, so the amnesia is real and not just a claim
   cat > "$ROOTFS/usr/local/sbin/miras-wipe-ram" <<'W'
@@ -331,6 +392,13 @@ echo "tor service      : $(systemctl is-active tor 2>/dev/null)"
 echo "netfilter usable : $(iptables -L -n >/dev/null 2>&1 && echo yes || echo no)"
 echo "torwall rules    : $(iptables -t nat -S OUTPUT 2>/dev/null | grep -c 'REDIRECT')  [want >=2]"
 echo "OUTPUT policy    : $(iptables -S 2>/dev/null | awk '/-P OUTPUT/{print $3}')  [want DROP]"
+# IPv6 too. This test used to read iptables only, so it printed DROP while
+# IPv6 had no rule at all -- a pass from a channel that could not see the leak.
+echo "OUTPUT6 policy   : $(ip6tables -S 2>/dev/null | awk '/-P OUTPUT/{print $3}')  [want DROP, or IPv6 off below]"
+echo "ipv6 switched off: $(cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null || echo n/a)  [want 1, or DROP above]"
+echo "global ipv6 addr : $(ip -6 addr show scope global 2>/dev/null | grep -c inet6)  [want 0]"
+echo "lan (miras.lan)  : $(grep -qw miras.lan /proc/cmdline && echo 'ON - reachable outside Tor' || echo off)"
+echo "torwall result   : $(journalctl -b -u miras-torwall -o cat 2>/dev/null | grep -o 'MIRAS-TORWALL-[A-Z-]*' | tail -1)  [want ACTIVE]"
 echo "mac randomised   : $(for i in $(ls /sys/class/net|grep -v lo); do cat /sys/class/net/$i/address; done | tr '\n' ' ')"
 echo "persistence      : $(mountpoint -q /persistent && echo mounted || echo none)"
 echo "MIRAS-PRIVACY-SELFTEST-DONE"
@@ -343,7 +411,7 @@ S
   ln -sf ../miras-noswap.service "$ROOTFS/etc/systemd/system/sysinit.target.wants/miras-noswap.service"
   ln -sf ../miras-mac.service    "$ROOTFS/etc/systemd/system/sysinit.target.wants/miras-mac.service"
   ln -sf ../miras-mac.service    "$ROOTFS/etc/systemd/system/multi-user.target.wants/miras-mac.service"
-  ln -sf ../miras-torwall.service "$ROOTFS/etc/systemd/system/multi-user.target.wants/miras-torwall.service"
+  ln -sf ../miras-torwall.service "$ROOTFS/etc/systemd/system/sysinit.target.wants/miras-torwall.service"
   ln -sf ../miras-wipe.service   "$ROOTFS/etc/systemd/system/shutdown.target.wants/miras-wipe.service"
   cat > "$ROOTFS/etc/systemd/system/miras-selftest.service" <<'U'
 [Unit]

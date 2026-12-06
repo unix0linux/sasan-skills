@@ -28,7 +28,7 @@ Human approval is required for money, contracts, hiring, public release, new acc
 No distributed coordinator, no online address registry, no command authentication over a network, no permanent scheduler, no self-modifying core, and no network action in the backup tool. These are named as absent so nobody plans around a capability that does not exist.
 
 ## 4. Known weaknesses, stated plainly
-- The privacy profile's transparent Tor firewall **does not load**; that profile is not anonymity.
+- The privacy profile's transparent Tor firewall **does not load** on the kernel it boots; that profile is not anonymity. Since 2026-12-07 it **fails closed** there — the interfaces are taken down — instead of leaving the image on the open network, and its IPv6, no-Tor-user, `.onion` and LAN handling are verified by running the script (`tools/liveiso/torwallcheck.py`), **not by a boot**.
 - MAC randomisation and the shutdown RAM wipe are **installed but unverified**.
 - `USE_ROOTFS_KERNEL=1`, the correct architecture, is **unfinished**.
 - 62% of the collection's components are documentation with no runnable backing (`tools/inventory.py` reports the current figure).
