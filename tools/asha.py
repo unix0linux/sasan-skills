@@ -196,6 +196,13 @@ def _secret_cases():
         "uuid " + "123e4567-e89b-12d3-a456-426614174000",
         "the task-scheduler handles sk-style naming",
         "رمز عبور را در محیط نگه دار، نه در پیام",
+        # Four more from an independent measurement by Claude (cloud) on main,
+        # which found 6/11 of its own ordinary sentences blocked by the old
+        # filter -- a second list is the better test of a filter than the first.
+        "rotate your api_key policy quarterly",
+        "set the authorization model before shipping",
+        "bearer of good news",
+        "no secret here at all",
     ]
     return must, must_not
 
