@@ -67,34 +67,72 @@ jobs:
           PY
 
       - name: Every Python file parses
+        # The bare leg is allowed to fail and NEVER allowed to go
+        # unmeasured. Without this, a failing step here aborted the job
+        # before `The suite` ran at all: the leg went red having
+        # measured nothing, which is the first defect class inside CI.
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         run: python3 -I tools/compilecheck.py .
 
       - name: The compile check can itself fail
+        # The bare leg is allowed to fail and NEVER allowed to go
+        # unmeasured. Without this, a failing step here aborted the job
+        # before `The suite` ran at all: the leg went red having
+        # measured nothing, which is the first defect class inside CI.
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         run: python3 -I tools/compilecheck.py --selftest
 
       - name: Work routing — the cheap tiers exist and the expensive one wins ties
+        # The bare leg is allowed to fail and NEVER allowed to go
+        # unmeasured. Without this, a failing step here aborted the job
+        # before `The suite` ran at all: the leg went red having
+        # measured nothing, which is the first defect class inside CI.
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         run: python3 -I tools/offload.py --selftest
 
       - name: Failure exits are real
+        # The bare leg is allowed to fail and NEVER allowed to go
+        # unmeasured. Without this, a failing step here aborted the job
+        # before `The suite` ran at all: the leg went red having
+        # measured nothing, which is the first defect class inside CI.
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         run: python3 -I tools/exitcheck.py
 
       - name: Desk image wiring (no boot needed)
+        # The bare leg is allowed to fail and NEVER allowed to go
+        # unmeasured. Without this, a failing step here aborted the job
+        # before `The suite` ran at all: the leg went red having
+        # measured nothing, which is the first defect class inside CI.
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         run: python3 -I tools/liveiso/deskwiring.py --selftest
 
       - name: The test runner itself
+        # The bare leg is allowed to fail and NEVER allowed to go
+        # unmeasured. Without this, a failing step here aborted the job
+        # before `The suite` ran at all: the leg went red having
+        # measured nothing, which is the first defect class inside CI.
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         run: python3 -I tools/runnercheck.py --selftest
 
       - name: Post-quantum key scanner
+        # The bare leg is allowed to fail and NEVER allowed to go
+        # unmeasured. Without this, a failing step here aborted the job
+        # before `The suite` ran at all: the leg went red having
+        # measured nothing, which is the first defect class inside CI.
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         run: python3 -I tools/dezh/dezhscan.py --selftest
 
       - name: The suite
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         run: ./tools/run_all_tests.sh
 
       - name: Published claims match what the tools print
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         if: matrix.deps == 'full'
         run: python3 -I tools/claimcheck.py
 
       - name: Skill frontmatter
+        continue-on-error: ${{ matrix.deps == 'bare' }}
         if: matrix.deps == 'full'
         run: python3 -I tools/skillcheck.py skills/
 
@@ -116,5 +154,5 @@ jobs:
       # purpose and requires the suite to notice. A surviving mutation fails
       # the run: a green suite over a broken tree is the thing being guarded
       # against, and it is exactly what happened on 2026-11-30.
-      - name: Twelve defects this project actually had
+      - name: Defects this project actually had, reintroduced one at a time
         run: python3 -I tools/mutate.py --check
