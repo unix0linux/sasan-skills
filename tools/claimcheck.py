@@ -375,8 +375,56 @@ def check_unsourced() -> dict:
             "ok": not offenders, "detail": detail}
 
 
+# --- check 5: a security claim is only allowed while it is true ---------------
+def check_security_claims() -> dict:
+    """Words like "fail closed" are allowed only where the control exists.
+
+    The Tor unit in the live-image build described itself as "Force all
+    traffic through Tor, fail closed", and a full-project audit found that
+    there are no ip6tables rules anywhere in this repository and that
+    TOR_UID falls back to 0 -- root -- whose traffic the next rule ACCEPTs
+    straight to the clear net. So it filtered IPv4 for non-root users, and
+    said something much stronger.
+
+    The claim was withdrawn rather than the firewall changed, because a
+    security control is the owner's decision and a false label is worse than
+    no label. This check is what stops the words coming back on their own:
+    they are permitted again the moment the thing they describe is real, and
+    not before. A banned string would have to be un-banned by hand, which is
+    how a guard becomes a lie in the other direction.
+    """
+    build = read("tools/liveiso/build_debian_live.sh")
+    repo_wide = "".join(
+        read(os.path.join(dp, f).replace(ROOT + os.sep, ""))
+        for dp, _, fs in os.walk(os.path.join(ROOT, "tools"))
+        for f in fs if f.endswith((".sh", ".py")))
+    have_v6 = "ip6tables -A" in repo_wide or "disable_ipv6" in repo_wide
+    have_uid = 'echo 0' not in build.split("TOR_UID=")[1].splitlines()[0] \
+        if "TOR_UID=" in build else True
+
+    strong = []
+    for pat, needs, why in (
+        (r"fail[- ]closed", have_v6 and have_uid,
+         "no ip6tables rule exists and TOR_UID falls back to root"),
+        (r"Force all traffic", have_v6,
+         "IPv6 is outside every rule in this repository"),
+        (r"never leak out", have_v6,
+         "LAN traffic is ACCEPTed directly and IPv6 is unfiltered"),
+    ):
+        for m in re.finditer(pat, build, re.I):
+            if not needs:
+                ln = build[:m.start()].count("\n") + 1
+                strong.append(f"build_debian_live.sh:{ln} says "
+                              f"{m.group(0)!r} but {why}")
+    return {"name": "privacy claims vs the rules that exist",
+            "ok": not strong,
+            "detail": ("every claim in the privacy profile is backed by a rule"
+                       if not strong else "; ".join(strong))}
+
+
 CHECKS = {"endpoints": check_endpoints, "counts": check_counts,
-          "organs": check_organs, "unsourced": check_unsourced}
+          "organs": check_organs, "unsourced": check_unsourced,
+          "security": check_security_claims}
 
 
 def selftest() -> int:

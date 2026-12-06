@@ -184,8 +184,27 @@ SocksPort 127.0.0.1:9050
 T
   cat > "$ROOTFS/usr/local/sbin/miras-torwall" <<'F'
 #!/bin/sh
-# Transparent Tor routing. Anything that is not Tor, loopback or LAN is dropped,
-# so a misconfigured program fails closed instead of leaking to the clear net.
+# Transparent Tor routing for IPv4 ONLY. Read the next paragraph before
+# relying on this: traffic that misses these rules goes out unwrapped, and
+# the stronger claim this unit used to make was withdrawn on 2026-12-07 after
+# a full-project audit found two holes.
+# The FIREWALL BEHAVIOUR is deliberately unchanged here, because changing a
+# security control is the owner's decision; only the claims were corrected,
+# since a label that overstates a security control is worse than no label.
+#
+#   1. There are NO ip6tables rules anywhere in this repository, and nothing
+#      sets disable_ipv6. miras-mac-randomise brings interfaces up and the
+#      kernel takes SLAAC by default, so IPv6 OUTPUT is unfiltered while
+#      everything here speaks only about IPv4.
+#      (The phrase this paragraph replaced is also what claimcheck's
+#      "security" check looks for, so it is not written out again here.)
+#   2. TOR_UID below falls back to 0 -- root -- and the ACCEPT rule for that
+#      uid then lets root reach the clear net directly. `id -u debian-tor`
+#      also runs on the BUILD HOST, not in the image, which is the same
+#      mistake as the `id -u zal` bug fixed on 2026-12-05.
+#
+# Until both are fixed, this is "IPv4 traffic from non-root users is routed
+# through Tor", which is a useful thing and not the thing it said.
 TOR_UID="$(id -u debian-tor 2>/dev/null || echo 0)"
 # modules.dep must be rebuilt in the live system, or modprobe cannot resolve
 # nf_nat and iptable_nat and the nat table silently never appears.
@@ -213,7 +232,10 @@ iptables -A OUTPUT -m owner --uid-owner "$TOR_UID" -j ACCEPT
 iptables -t nat -A OUTPUT -m owner --uid-owner "$TOR_UID" -j RETURN
 iptables -t nat -A OUTPUT -p udp --dport 53 -j REDIRECT --to-ports 5353
 iptables -t nat -A OUTPUT -p tcp --syn -j REDIRECT --to-ports 9040
-# private ranges are never sent to Tor and never leak out
+# private ranges are not sent to Tor. They are ACCEPTed, so LAN traffic goes
+# out directly and unwrapped -- which is what "never leak out" was claimed to
+# mean and did not. Stated plainly rather than removed, because someone on an
+# untrusted network needs to know this.
 for n in 127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
   iptables -t nat -I OUTPUT -d "$n" -j RETURN
   iptables -I OUTPUT -d "$n" -j ACCEPT
@@ -223,7 +245,7 @@ F
   chmod +x "$ROOTFS/usr/local/sbin/miras-torwall"
   cat > "$ROOTFS/etc/systemd/system/miras-torwall.service" <<'U'
 [Unit]
-Description=Force all traffic through Tor, fail closed
+Description=Route IPv4 traffic through Tor (IPv6 unfiltered; see miras-torwall)
 After=tor.service network.target
 Wants=tor.service
 [Service]
@@ -322,7 +344,13 @@ echo "tor installed    : $(command -v tor >/dev/null && echo yes || echo no)"
 echo "tor service      : $(systemctl is-active tor 2>/dev/null)"
 echo "netfilter usable : $(iptables -L -n >/dev/null 2>&1 && echo yes || echo no)"
 echo "torwall rules    : $(iptables -t nat -S OUTPUT 2>/dev/null | grep -c 'REDIRECT')  [want >=2]"
-echo "OUTPUT policy    : $(iptables -S 2>/dev/null | awk '/-P OUTPUT/{print $3}')  [want DROP]"
+echo "OUTPUT policy    : $(iptables -S 2>/dev/null | awk '/-P OUTPUT/{print $3}')  [want DROP, IPv4 only]"
+# Named rather than left out. This selftest read only iptables and printed a
+# DROP policy, which a reader took as "everything is closed" -- the audit
+# found that the whole IPv6 stack is outside every rule here.
+echo "IPv6 OUTPUT      : $(ip6tables -S 2>/dev/null | awk '/-P OUTPUT/{print $3}' || echo 'NOT CONFIGURED')  [NOT ROUTED THROUGH TOR]"
+echo "IPv6 addresses   : $(ip -6 addr show scope global 2>/dev/null | grep -c inet6) global  [each one bypasses the rules above]"
+echo "root traffic     : $([ "$(id -u debian-tor 2>/dev/null || echo missing)" = missing ] && echo 'ACCEPTED to the clear net (no debian-tor user)' || echo 'via Tor')"
 echo "mac randomised   : $(for i in $(ls /sys/class/net|grep -v lo); do cat /sys/class/net/$i/address; done | tr '\n' ' ')"
 echo "persistence      : $(mountpoint -q /persistent && echo mounted || echo none)"
 echo "MIRAS-PRIVACY-SELFTEST-DONE"

@@ -300,17 +300,18 @@ def main() -> int:
     if problems:
         print("The index does not describe the files on disk.")
         return 1
-    # An unrun check is reported as unrun, and 77 is this project's exit code
-    # for "I could not judge". Returning 0 here would print the same PASS
-    # line whether every mark had been opened or none had -- which is what
-    # happened in CI, where Pillow was never installed and the crop check
-    # therefore never ran a single time.
+    # An unrun check is always NAMED. The exit code is 0, not 77: without
+    # Pillow this tool still checked the whole index -- every claimed mark
+    # exists, every skill named is real, nothing on disk is unclaimed -- and
+    # 77 means nothing was judged. See docs/EXIT-CODES.md, which exists
+    # because this line said 77 while deskwiring said 0 for the same shape,
+    # and a council message then claimed a behaviour that was in neither.
     for u in stats.get("unlooked", []):
         print(f"  SKIP: {u}")
     if stats.get("unlooked"):
         print("The index is consistent, but the pictures were not opened. "
-              "That is not the same claim.")
-        return 77
+              "That is not the same claim, so it is printed rather than "
+              "folded into the line above.")
     return 0
 
 

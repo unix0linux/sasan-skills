@@ -203,6 +203,16 @@ MUTATIONS = [
      '# removed:                                   ("X25519", 256),',
      ["tools/dezh/dezhscan.py", "--selftest"]),
 
+    # The withdrawn privacy claim. Restoring the words "fail closed" must
+    # break something, or the next person to read that unit will trust it
+    # again: there are no ip6tables rules in this repository at all, and
+    # TOR_UID falls back to root.
+    ("the Tor unit claims to fail closed again",
+     "tools/liveiso/build_debian_live.sh",
+     "Description=Route IPv4 traffic through Tor (IPv6 unfiltered; see miras-torwall)",
+     "Description=Force all traffic through Tor, fail closed",
+     ["tools/claimcheck.py"]),
+
     # And the pixel check that silently became a pass.
     ("the logo pixel check reads a clean pass when it cannot open a file",
      "tools/brandcheck.py", "        return None\n    out = []",
