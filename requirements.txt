@@ -1,0 +1,10 @@
+# Everything the full test suite needs. tools/doctor.py checks this file
+# against the imports in tools/ -- edit both together, or its selftest fails.
+#   python -m pip install -r requirements.txt
+astropy      # awaken_check: reproduces known physical results
+numpy        # awaken_check
+sympy        # awaken_check
+scipy        # awaken_check
+cryptography # JAVIDAN: signed, encrypted backup
+PyYAML       # skillcheck: skill frontmatter
+Pillow       # brandcheck: the pixel checks on the logo crops

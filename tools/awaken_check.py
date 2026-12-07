@@ -6,6 +6,9 @@ import sys
 # of the environment -- and CI's no-packages job went red on it every run.
 try:
     import astropy.units as u, astropy.constants as c, numpy as np, sympy as sp
+    # scipy too: it was imported at the bottom, outside this guard, so a machine
+    # with the other three and no scipy got a FAIL where nothing was judged.
+    from scipy.integrate import quad
 except ImportError as _e:
     print(f"SKIP: {_e.name or _e} is not installed, so no physical result can be "
           "reproduced here. Install astropy, numpy and sympy to run this proof.")
@@ -32,7 +35,6 @@ n,k=sp.symbols('n k', positive=True, integer=True)
 s=sp.simplify(sp.summation(k**2,(k,1,n)))
 chk("Sum k^2 closed form @n=100", float(s.subs(n,100)), 338350.0, 1e-12)
 # 6. Numerical vs analytic integral of exp(-x^2) over R -> sqrt(pi)
-from scipy.integrate import quad
 val,_=quad(lambda x: np.exp(-x*x), -np.inf, np.inf)
 chk("Gaussian integral", val, float(np.sqrt(np.pi)), 1e-8)
 

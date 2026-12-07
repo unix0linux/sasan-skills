@@ -283,6 +283,30 @@ MUTATIONS = [
      "    if callable(to_plain):\n        shown = to_plain()\n",
      "",
      ["tools/zalos/deskmarker.py", "--selftest"]),
+    # claimcheck's N/M check, blind to three stale numbers until an agent
+    # audit of all 26 skills on 2026-12-07. Both of its blind spots, put back.
+    ("a skill naming any root-only tool has every claim skipped again",
+     "tools/claimcheck.py",
+     "            runnable = [t for t in candidates if not cannot_run(t)]\n",
+     "            runnable = [] if any(cannot_run(t) for t in tools_named) else candidates\n",
+     ["tools/claimcheck/test_claimcheck.py"]),
+    ("`tool.py` (N/M) is not read as a claim again",
+     "tools/claimcheck.py",
+     "            found.append((m.group(2), m.start(2), _resolve_tool(m.group(1), tools_named)))",
+     "            pass",
+     ["tools/claimcheck/test_claimcheck.py"]),
+    # The install list lived in three places that disagreed. One place now,
+    # held to the imports by tools/doctor.py's selftest.
+    ("requirements.txt drifts from what the code imports again",
+     "requirements.txt",
+     "Pillow       # brandcheck: the pixel checks on the logo crops\n",
+     "",
+     ["tools/doctor.py", "--selftest"]),
+    ("an Intel Mac is told to brew install again",
+     "tools/doctor.py",
+     '        if mac and plat["machine"] == "x86_64":\n            lines.append("# Intel Mac: Homebrew no longer builds these.',
+     '        if False:\n            lines.append("# Intel Mac: Homebrew no longer builds these.',
+     ["tools/doctor.py", "--selftest"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",

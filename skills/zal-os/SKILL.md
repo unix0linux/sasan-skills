@@ -9,7 +9,7 @@ metadata:
 
 # ZAL OS — بن‌سامانه
 
-A **bounded local runtime**, not an operating system and not an AGI. Python 3.10+, no third-party packages. Runs in `tools/zalos/`. Reply in the user's language.
+A **bounded local runtime**, not an operating system and not an AGI. Python 3.9+ (the measured floor; run `python3 tools/doctor.py`), no third-party packages for the runtime itself. Runs in `tools/zalos/`. Reply in the user's language.
 
 ```sh
 python3 zal.py "Design a digital civilization" --agents 6 --workers 3
@@ -79,7 +79,7 @@ What appears on a real boot:
 
 **Graphical, and verified exactly as far as this says.** `PROFILE=desk` builds a 1996 MiB image with KDE Plasma, Firefox, LibreOffice Writer, Tor, the Debian kernel, 5612 modules and 1887 firmware blobs. It boots: `[live] medium: /dev/sr0`, `overlay root ready`, `systemd 257.13`, `Reached target graphical.target`, `ZALDESK-live login:`. It is **not** verified to render — nothing yet installs the desktop application, so `verify.py --mode desk` finds no frame marker. Reaching `graphical.target` is systemd's opinion that SDDM started, which is not a frame on a screen.
 
-The data layer behind that desktop is tested apart from any ISO: `tools/zalos/deskdata.py` (17/17), `deskseed.py` (15/15), `deskmarker.py` (12/12). The marker refuses an empty database, a missing one, a different mission, a wrong proposal count, and a mission the user stopped.
+The data layer behind that desktop is tested apart from any ISO: `tools/zalos/deskdata.py` (17/17), `deskseed.py` (15/15), `deskmarker.py` (26/26). The marker refuses an empty database, a missing one, a different mission, a wrong proposal count, and a mission the user stopped.
 
 **`zalcore.py` reports what is actually installed, not what is described.** Every organ line carries its evidence, derived at the moment it prints — "12 tests", "29 tests", or "run it yourself: python3 -I tools/libcheck.py (needs the network)" where only running it produces the number — and an organ whose tool is missing prints ABSENT. A path typo was caught exactly this way during the build: JAVIDAN read ABSENT until the tool path was corrected, which is the behaviour this design exists for.
 
@@ -88,7 +88,7 @@ sudo PROFILE=zalos REPO=/path/to/repo tools/liveiso/build_debian_live.sh zalos.i
 sudo python3 tools/liveiso/verify.py --mode zalos --iso zalos.iso
 zal --status          # inside the running system
 zal --mission "goal"  # one non-interactive mission
-./tools/run_all_tests.sh   # ZAL-TEST-SUITE, 47 suites
+./tools/run_all_tests.sh   # ZAL-TEST-SUITE, 48 suites
 ```
 
 **Against the full specification, this is an alpha and is labelled one.** Delivered: the build system, ASHA, SIMORGH, ANUSHE, JAVIDAN, FARSHGARD, DAD, KAVEH, the core interface, the test suite and the security manifest. Not delivered: ARM64 (untested, and not claimed), Qubes-style per-agent isolation, NixOS-style declarative rebuild, and distributed continuity across servers. `tools/inventory.py` prints the current implemented-versus-described ratio on demand, so the gap is measurable rather than rhetorical.

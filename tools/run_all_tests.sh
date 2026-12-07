@@ -3,6 +3,20 @@
 # Exit code is the number of failed suites, so CI can use it directly.
 cd "$(dirname "$0")/.." || exit 2
 PY="${PYTHON:-python3}"
+# The floor, checked once and said plainly. Measured, not assumed: every file
+# parses with 3.8's grammar, and ast.unparse, math.comb and builtin generics
+# in annotations need 3.9. Below it this suite used to run and report nine
+# or ten "failures" that were all one fact -- the interpreter was too old --
+# and a newcomer on a Mac's /usr/bin/python3 (3.7) saw that first. Nothing is
+# judged on an interpreter the code cannot run on, so: 77, and what to do.
+if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
+  found="$("$PY" -c 'import sys; print(sys.version.split()[0])' 2>/dev/null || echo 'not runnable')"
+  echo "ZAL-TEST-SUITE: Python 3.9 or newer is required; $PY is $found."
+  echo "Nothing was run. Point PYTHON at a newer interpreter, e.g."
+  echo "    PYTHON=python3.12 ./tools/run_all_tests.sh"
+  echo "or run  python3 tools/doctor.py  to see what this machine needs."
+  exit 77
+fi
 fail=0; pass=0; skip=0
 run() {
   name="$1"; shift
@@ -73,6 +87,7 @@ run "privacy firewall, run for real" $PY -I tools/liveiso/torwallcheck.py --self
 run "the test runner itself"         $PY -I tools/runnercheck.py --selftest
 run "post-quantum key scanner"       $PY -I tools/dezh/dezhscan.py --selftest
 run "the mutation harness itself"    $PY -I tools/mutate.py --selftest
+run "install doctor"                 $PY -I tools/doctor.py --selftest
 run "desk application"               $PY -I desk/zaldesk.py --selftest
 run "every file compiles"            $PY -I tools/compilecheck.py .
 run "compile check can fail"         $PY -I tools/compilecheck.py --selftest

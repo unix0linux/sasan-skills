@@ -363,6 +363,19 @@ def _selftest_numbers(relpath: str):
     return pairs, ints, out
 
 
+def _resolve_tool(name, tools_named):
+    """`deskmarker.py` written without its directory: find it under tools/."""
+    hit = next((t for t in tools_named if t == name or t.endswith("/" + name)), None)
+    if hit:
+        return hit
+    if os.path.exists(os.path.join(ROOT, "tools", name)):
+        return name
+    matches = [os.path.relpath(os.path.join(dp, f), os.path.join(ROOT, "tools"))
+               for dp, _, fs in os.walk(os.path.join(ROOT, "tools"))
+               for f in fs if f == os.path.basename(name)]
+    return matches[0] if len(matches) == 1 else name
+
+
 def check_unsourced() -> dict:
     offenders, skipped, closed = [], [], 0
     for d in sorted(os.listdir(os.path.join(ROOT, "skills"))):
@@ -372,21 +385,56 @@ def check_unsourced() -> dict:
         body = read(rel)
         if EXEMPT in body:
             continue
-        claims = re.findall(r"\b(\d+\s*/\s*\d+)\b[^.\n]{0,40}verified", body)
-        tools_named = re.findall(r"tools/([\w/]+\.(?:py|sh))", body)
-        if not claims:
+        # Each claim is tied to ITS tool -- the one named nearest before it
+        # in the same paragraph, or, for `tool.py` (N/M), the tool in the
+        # claim itself -- and only that tool is run. Until 2026-12-07 two
+        # shortcuts hid three stale numbers (an agent audit found them):
+        #   * every claim in a skill that merely NAMED a root-only tool was
+        #     skipped; skill-forge mentions verify.py as history, so its
+        #     "7/7 rules verified" was never checked (skillcheck prints 9/9);
+        #   * only "N/M ... verified" was read, and zal-os writes
+        #     `deskmarker.py` (12/12) -- the tool prints 26/26.
+        # Widening the first naively then compared the live-ISO skill's boot
+        # results (5/5, 7/7 ... from verify.py, which needs root and qemu)
+        # with torwallcheck's output and called them wrong: a claim must be
+        # judged against the tool that makes it, or skipped, never against a
+        # neighbour.
+        tool_rx = re.compile(r"tools/([\w/]+\.(?:py|sh))")
+        tools_named = tool_rx.findall(body)
+        found = [(m.group(1), m.start(1), None) for m in
+                 re.finditer(r"\b(\d+\s*/\s*\d+)\b[^.\n]{0,40}verified", body)]
+        for m in re.finditer(r"`(?:tools/)?([\w/.-]+\.(?:py|sh))`\s*\((\d+\s*/\s*\d+)\)", body):
+            found.append((m.group(2), m.start(2), _resolve_tool(m.group(1), tools_named)))
+        if not found:
             continue
         if not tools_named:
-            offenders.append(f"{d} claims {claims[0]} and names no tool")
+            offenders.append(f"{d} claims {found[0][0]} and names no tool")
             continue
-        if any(t.endswith(n) for t in tools_named for n in NEEDS_NETWORK + NEEDS_ROOT):
-            skipped.append(f"{d} (needs network or root)")
-            continue
-        # a claim is closed if ANY tool the skill names prints that exact pair
-        for claim in claims:
+
+        def cannot_run(t):
+            return t.endswith(".sh") or any(t.endswith(n) for n in NEEDS_NETWORK + NEEDS_ROOT)
+
+        for claim, pos, own in sorted(set(found), key=lambda x: x[1]):
+            if own is None:
+                # Every tool named earlier in the same paragraph: the claim
+                # is true if any of them prints it. Not the nearest one alone
+                # (agent-company names teamgen, then orchestra, then gives
+                # teamgen's 11/11), and never a tool from another paragraph.
+                para = body.rfind("\n\n", 0, pos)
+                candidates = list(dict.fromkeys(
+                    tool_rx.findall(body, para + 2 if para >= 0 else 0, pos)))
+                if not candidates:
+                    skipped.append(f"{d} ({claim}: names no tool in its own paragraph)")
+                    continue
+            else:
+                candidates = [own]
+            runnable = [t for t in candidates if not cannot_run(t)]
+            if not runnable:
+                skipped.append(f"{d} ({claim}: from {candidates[-1]}, needs network, root or Linux)")
+                continue
             want = claim.replace(" ", "")
             got_any, ran_any = False, False
-            for t in dict.fromkeys(tools_named):
+            for t in runnable:
                 res = _selftest_numbers(t)
                 if res is None:
                     continue
@@ -395,12 +443,16 @@ def check_unsourced() -> dict:
                     got_any = True
                     break
             if not ran_any:
-                skipped.append(f"{d} ({claim}: no tool it names would run)")
+                skipped.append(f"{d} ({claim}: {', '.join(runnable)} would not run)")
             elif got_any:
                 closed += 1
+            elif len(runnable) < len(candidates):
+                skipped.append(f"{d} ({claim}: not printed by {', '.join(runnable)}; it may come "
+                               f"from {', '.join(c for c in candidates if cannot_run(c))}, "
+                               "which needs network, root or Linux)")
             else:
-                offenders.append(f"{d} publishes {claim}, which none of "
-                                 f"{', '.join(sorted(set(tools_named)))} printed")
+                offenders.append(f"{d} publishes {claim}, which "
+                                 f"{', '.join(runnable)} did not print")
     detail = f"{closed} claim(s) traced to a tool that printed them"
     if skipped:
         detail += f"; not closed here: {'; '.join(skipped)}"

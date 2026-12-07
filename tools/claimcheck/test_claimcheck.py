@@ -302,6 +302,33 @@ def main() -> int:
           r.get("ok") is False, f"got: {r}")
     shutil.rmtree(d)
 
+    # 29-31: the N/M re-derivation check, found blind on 2026-12-07 by an
+    # agent audit of all 26 skills. It skipped EVERY claim in a skill that so
+    # much as named a root-only tool (skill-forge mentions verify.py as
+    # history: its 7/7 was never checked, the tool prints 9/9), and it only
+    # saw an N/M with "verified" within 40 characters after it (zal-os writes
+    # `deskmarker.py` (12/12); the tool prints 26/26).
+    def nm_root(skill_text, tool_text):
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "skills", "demo"))
+        os.makedirs(os.path.join(root, "tools", "liveiso"))
+        open(os.path.join(root, "skills", "demo", "SKILL.md"), "w").write(skill_text)
+        open(os.path.join(root, "tools", "demo_tool.py"), "w").write(tool_text)
+        open(os.path.join(root, "tools", "liveiso", "verify.py"), "w").write("import sys; sys.exit(77)\n")
+        return root
+    prints_9 = 'print("9/9 rules verified")\n'
+    r = load_against(nm_root("Run `tools/demo_tool.py`. **7/7 rules verified.** It once needed "
+                             "`tools/liveiso/verify.py`, which is history.\n", prints_9)).check_unsourced()
+    check("29. a stale N/M is caught even when the skill also names a root-only tool",
+          r.get("ok") is False and "7/7" in r.get("detail", ""), f"got: {r}")
+    r = load_against(nm_root("Tested apart: `tools/demo_tool.py` (7/7). Nothing else.\n",
+                             prints_9)).check_unsourced()
+    check("30. a stale N/M written as `tool.py` (N/M), with no 'verified', is caught",
+          r.get("ok") is False and "7/7" in r.get("detail", ""), f"got: {r}")
+    r = load_against(nm_root("Tested apart: `tools/demo_tool.py` (9/9). **9/9 rules verified.**\n",
+                             prints_9)).check_unsourced()
+    check("31. and a current one in both forms passes", r.get("ok") is True, f"got: {r}")
+
     print()
     if FAILS:
         print(f"{len(FAILS)} failed: " + ", ".join(FAILS))
