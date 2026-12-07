@@ -276,6 +276,13 @@ MUTATIONS = [
      "    sys.exit(77)\n",
      "    sys.exit(0)\n",
      ["tools/exitcheck.py"]),
+    # The first real KDE boot drew the window and the marker could not read
+    # it: Debian's PyQt6 returns the QML model as a QJSValue.
+    ("the marker cannot read a window model that arrives as a QJSValue again",
+     "tools/zalos/deskmarker.py",
+     "    if callable(to_plain):\n        shown = to_plain()\n",
+     "",
+     ["tools/zalos/deskmarker.py", "--selftest"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",
