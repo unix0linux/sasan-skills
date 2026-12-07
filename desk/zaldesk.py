@@ -281,6 +281,11 @@ def main() -> int:
     from PyQt6.QtCore import QUrl, QTimer
     from PyQt6.QtGui import QGuiApplication
     from PyQt6.QtQml import QQmlApplicationEngine
+    # No PyQt6.QtQuick import, on purpose. The root window comes back wrapped
+    # as a plain QWindow, but PyQt resolves frameSwapped from Qt's meta-object
+    # at runtime, so the connect below works. A 2026-12-05 commit claimed the
+    # opposite and added the import; an offscreen run with and without it
+    # wrote the same marker, so the claim was withdrawn.
 
     app = QGuiApplication(sys.argv)
     engine = QQmlApplicationEngine()

@@ -1,7 +1,18 @@
 import unittest, sys, os, tempfile, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import javidan2 as J
-from cryptography.exceptions import InvalidSignature, InvalidTag
+# Without the cryptography package no test below can run, so none is judged:
+# 77, per docs/EXIT-CODES.md -- but only when this file is RUN. It is also
+# IMPORTED, by zalcore.py, to count its tests, and a sys.exit at import time
+# took that whole process down (SystemExit is not an Exception). So the
+# import is allowed to fail quietly here and the skip happens in __main__.
+try:
+    import javidan2 as J
+    from cryptography.exceptions import InvalidSignature, InvalidTag
+    _MISSING = None
+except ImportError as _e:
+    J = None
+    InvalidSignature = InvalidTag = Exception
+    _MISSING = _e.name or str(_e)
 PW = b"correct-horse-battery"; PW2 = b"another-long-password"
 
 class T(unittest.TestCase):
@@ -94,4 +105,9 @@ class T(unittest.TestCase):
     def test_verify_does_not_write_next_to_source(self):
         before = set(os.listdir(self.d)); J.verify(self.bak, PW, self.v, self.src)
         self.assertEqual(before, set(os.listdir(self.d)))
-if __name__ == "__main__": unittest.main()
+if __name__ == "__main__":
+    if _MISSING:
+        print(f"SKIP: {_MISSING} is not installed, so no backup can be signed or "
+              "encrypted here. Install the cryptography package to run these tests.")
+        sys.exit(77)
+    unittest.main()

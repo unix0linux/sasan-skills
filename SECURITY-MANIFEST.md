@@ -11,7 +11,7 @@ What this system may do, what it may never do, and how each limit is enforced ra
 | Every task carries an acceptance test | `tools/orchestra.py` | ✓ |
 | Nothing remains runnable after STOP | `tools/orchestra.py` | ✓ |
 | A message grants no permission; escalation payloads are rejected | `tools/asha.py`, `tools/zalmsg.py` | 15 + 22 cases |
-| Secrets never travel in the message bus | `tools/asha.py` | ✓ |
+| A message carrying a secret of a known shape is refused, and the refusal does not repeat it | `tools/asha.py` (`zalmsg.py` uses the same detector) | 16/16 key shapes, 11/11 ordinary sentences left alone — `asha.py --selftest` |
 | SPAWN and EXEC are requests, never grants or receipts | `tools/asha.py` | ✓ |
 | Duplicate message ids are not re-executed | `tools/asha.py` | ✓ |
 | Claims, decisions and results require evidence | `tools/asha.py` | ✓ |
@@ -28,7 +28,8 @@ Human approval is required for money, contracts, hiring, public release, new acc
 No distributed coordinator, no online address registry, no command authentication over a network, no permanent scheduler, no self-modifying core, and no network action in the backup tool. These are named as absent so nobody plans around a capability that does not exist.
 
 ## 4. Known weaknesses, stated plainly
-- The privacy profile's transparent Tor firewall **does not load**; that profile is not anonymity.
+- The message bus refuses secrets by **shape**: the key formats of Anthropic, OpenAI, GitHub, AWS, Google, Slack and Stripe, JWTs, private key blocks, credentials in URLs, bearer headers, and a credential word with a value assigned (`password=…`). A secret in a shape it does not know, or a bare random string with no prefix, **passes**. Until 2026-12-07 this row said "Secrets never travel in the message bus ✓" over a pattern that let through 11 of those 16 shapes — including this project's own Anthropic and OpenAI keys — and refused "a password manager is the right place for this".
+- The privacy profile's transparent Tor firewall **does not load** on the kernel it boots; that profile is not anonymity. Since 2026-12-07 it **fails closed** there — the interfaces are taken down — instead of leaving the image on the open network, and its IPv6, no-Tor-user, `.onion` and LAN handling are verified by running the script (`tools/liveiso/torwallcheck.py`), **not by a boot**.
 - MAC randomisation and the shutdown RAM wipe are **installed but unverified**.
 - `USE_ROOTFS_KERNEL=1`, the correct architecture, is **unfinished**.
 - 62% of the collection's components are documentation with no runnable backing (`tools/inventory.py` reports the current figure).

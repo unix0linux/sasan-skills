@@ -21,7 +21,7 @@ If you remember one thing: **when you fix something, add a mutation.**
 Without one, a fix is only a claim.
 
 ```bash
-python3 -I tools/mutate.py --check     # must say 22/22
+python3 -I tools/mutate.py --check     # must say 67/67
 ```
 
 ---
@@ -92,16 +92,22 @@ Measured, not guessed. 48 of the 53 Python tools run on macOS unchanged.
 | **`debootstrap`** | Does not exist on macOS, and the ISO build refuses to run as non-root. **The ISO cannot be built on a Mac.** Build it in a privileged Linux container, or on a Linux box. |
 | **Apple Silicon** | The ISO is x86_64. On M-series it is fully emulated: a boot that takes 10 minutes on Linux can take an hour. Not viable for a loop you run dozens of times. |
 | **PyQt6** | Works. `QT_QPA_PLATFORM=offscreen` gives real rendering with no display, which is how the desk marker is proven. |
-| **Root** | `deskwiring.py` skips one check without root and still reports 13/13. That is correct, but see §5. |
+| **Root** | `deskwiring.py` skips one check without root and still reports 19/19. That is correct, but see §5. |
 
 ```bash
-brew install node gh qemu openssl@3
-npm install -g @anthropic-ai/claude-code
-python3 -m venv .venv && source .venv/bin/activate
-pip install astropy numpy sympy scipy cryptography pyyaml PyQt6
+python3 tools/doctor.py        # start here: runs on any Python, prints the commands for THIS machine
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-desk.txt
 ```
 
-**Run the suite before changing anything.** If it does not say 44/44 on the
+On an **Intel Mac** Homebrew no longer builds (it stopped in September 2026,
+and on this project's Mac it failed for want of a newer git); get Python
+from the python.org installer or python-build-standalone, and `gh` from its
+release page. The doctor knows this and does not suggest `brew` there. This
+block used to list `pip install … pyyaml PyQt6` without Pillow, and
+`brew install … qemu openssl@3` as if the ISO could be built on a Mac.
+
+**Run the suite before changing anything.** If it does not say 48/48 on the
 new machine, that disagreement is itself a finding — take it to the council,
 do not paper over it. See §5.
 
@@ -237,8 +243,8 @@ blocks settings writes; the owner has to paste it.
 
 ```bash
 git clone https://github.com/unix0linux/sasan-skills && cd sasan-skills
-./tools/run_all_tests.sh              # expect 44 passed, 0 failed, 0 skipped
-python3 -I tools/mutate.py --check    # expect 22/22
+./tools/run_all_tests.sh              # expect 48 passed, 0 failed, 0 skipped
+python3 -I tools/mutate.py --check    # expect 67/67
 gh auth login                          # the council
 gh issue view 1 --repo unix0linux/zal-os-council --comments | tail -100
 ```

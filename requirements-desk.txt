@@ -1,0 +1,4 @@
+# The ZAL Desk window (desk/zaldesk.py). Not needed by the test suite.
+# On Debian the image installs python3-pyqt6 and python3-pyqt6.qtqml instead.
+-r requirements.txt
+PyQt6

@@ -1,16 +1,31 @@
-import unittest, sys, os, subprocess, struct, tempfile
+import unittest, sys, os, shutil, subprocess, struct, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kaveh import analyse, parse_elf, identify, entropy
 
-def have(t): 
-    return subprocess.run(["which", t], capture_output=True).returncode == 0
+def have(t):
+    # shutil.which, not a `which` subprocess: no binary to be missing, nothing to hang.
+    return shutil.which(t) is not None
 
 class T(unittest.TestCase):
     def test_identifies_elf(self):
-        m = analyse("/bin/ls"); self.assertEqual(m["format"], "ELF")
+        # A minimal ELF64 header built here, not /bin/ls: on macOS /bin/ls is
+        # a Mach-O universal binary, and this test failed on every Mac for a
+        # reason that had nothing to do with the code -- it measured the HOST.
+        hdr = struct.pack("<4sBBBB8sHHIQQQIHHHHHH", b"\x7fELF", 2, 1, 1, 0,
+                          b"\0" * 8, 2, 0x3E, 1, 0x401000, 64, 0, 0, 64, 56,
+                          0, 64, 0, 0)
+        with tempfile.NamedTemporaryFile(suffix=".elf", delete=False) as fh:
+            fh.write(hdr)
+        try:
+            m = analyse(fh.name)
+            self.assertEqual(m["format"], "ELF")
+            self.assertEqual(m["elf"]["bits"], 64)
+            self.assertEqual(m["elf"]["machine"], "x86-64")
+        finally:
+            os.unlink(fh.name)
     def test_elf_fields_match_readelf(self):
         if not have("readelf"): self.skipTest("readelf absent")
-        out = subprocess.run(["readelf", "-h", "/bin/ls"], capture_output=True, text=True).stdout
+        out = subprocess.run(["readelf", "-h", "/bin/ls"], capture_output=True, text=True, timeout=60).stdout
         m = analyse("/bin/ls")["elf"]
         self.assertIn("ELF64", out); self.assertEqual(m["bits"], 64)
         self.assertIn("X86-64", out.upper()); self.assertEqual(m["machine"], "x86-64")
@@ -20,12 +35,12 @@ class T(unittest.TestCase):
         self.assertEqual(m["sections"], nsec)
     def test_dependencies_match_ldd(self):
         if not have("ldd"): self.skipTest("ldd absent")
-        out = subprocess.run(["ldd", "/bin/ls"], capture_output=True, text=True).stdout
+        out = subprocess.run(["ldd", "/bin/ls"], capture_output=True, text=True, timeout=60).stdout
         for lib in analyse("/bin/ls")["elf"]["needed_libraries"]:
             self.assertIn(lib, out, f"{lib} reported but ldd does not list it")
     def test_section_names_match_readelf(self):
         if not have("readelf"): self.skipTest("readelf absent")
-        out = subprocess.run(["readelf", "-S", "/bin/ls"], capture_output=True, text=True).stdout
+        out = subprocess.run(["readelf", "-S", "/bin/ls"], capture_output=True, text=True, timeout=60).stdout
         names = {s["name"] for s in analyse("/bin/ls")["elf"]["section_list"] if s["name"]}
         for n in (".text", ".rodata", ".dynstr"):
             self.assertIn(n, names); self.assertIn(n, out)

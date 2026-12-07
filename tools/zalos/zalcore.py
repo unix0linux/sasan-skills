@@ -12,6 +12,10 @@ import argparse, json, os, shutil, subprocess, sys, uuid
 import sys
 from pathlib import Path
 
+# Where missions are recorded. /var/lib/zal in the image, where the desk reads
+# the same database; overridable so a mission can run without root anywhere.
+STATE = os.environ.get("ZAL_STATE_DIR", "/var/lib/zal")
+
 HERE = Path(__file__).resolve().parent          # tools/zalos/ in the repository
 # organ paths below are relative to the tool root: tools/ beside this file in the
 # repository, or /opt/zal/tools in the live image where zalcore.py is copied flat.
@@ -64,7 +68,10 @@ def _count_tests(spec):
                 return None
             return len(ldr.getTestCaseNames(getattr(m, cls)))
         return ldr.loadTestsFromModule(m).countTestCases()
-    except Exception:
+    except (Exception, SystemExit):
+        # SystemExit too: a test file that exits while being LOADED (to skip
+        # on a missing package, say) is uncountable, not a reason for
+        # `zalcore --status` -- and everything that imports it -- to die.
         return None
     finally:
         if str(f.parent) in sys.path:
@@ -109,8 +116,8 @@ def mission(goal, agents=4):
     if sim:
         print("\n2. SIMORGH: dispatching agents")
         r = subprocess.run([sys.executable, str(sim), goal, "--agents", str(agents),
-                            "--workers", "2", "--db", "/var/lib/zal/anushe.sqlite",
-                            "--out", f"/var/lib/zal/mission-{mid}.json"],
+                            "--workers", "2", "--db", f"{STATE}/anushe.sqlite",
+                            "--out", f"{STATE}/mission-{mid}.json"],
                            capture_output=True, text=True, timeout=300)
         try:
             out = json.loads(r.stdout)
@@ -142,8 +149,12 @@ def main():
     ap.add_argument("--mission")
     ap.add_argument("--agents", type=int, default=4)
     a = ap.parse_args()
-    os.makedirs("/var/lib/zal", exist_ok=True)
+    # --status only READS. It used to create /var/lib/zal first, so on any
+    # machine without root it died with PermissionError before printing a
+    # single organ -- and claimcheck, reading no total, reported SKIP. The
+    # organ count had not been checked on a laptop since that line was added.
     if a.status: return 0 if status()[0] else 1
+    os.makedirs(STATE, exist_ok=True)
     print(BANNER)
     status()
     if a.mission: mission(a.mission, a.agents); return 0

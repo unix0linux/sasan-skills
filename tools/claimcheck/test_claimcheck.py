@@ -227,6 +227,108 @@ def main() -> int:
         check(f"15. the ordinary form still matches: {txt[:28]!r}", want in scan(txt),
               f"got: {scan(txt)}")
 
+    # 19-26: the two SKIPs found on 2026-12-05, both silent. A SKIP is for a
+    # missing precondition; a tool that CRASHED, or a skill that no longer
+    # carries the list it says is checked, is a finding, not a precondition.
+    def fake_core(root, body):
+        p = os.path.join(root, "tools", "zalos", "zalcore.py")
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "w").write("import sys\n" + body)
+
+    d = tempfile.mkdtemp(); copy_repo(d)
+    fake_core(d, "raise PermissionError(13, 'Permission denied', '/var/lib/zal')\n")
+    r = load_against(d).check_organs()
+    check("19. a status tool that CRASHES is a failure, not a skip",
+          "skipped" not in r and r.get("ok") is False, f"got: {r}")
+    fake_core(d, "print('SKIP: no state'); sys.exit(77)\n")
+    r = load_against(d).check_organs()
+    check("20. a status tool that exits 77 is still a skip", "skipped" in r, f"got: {r}")
+    fake_core(d, "print('  3/4 organs active')\n")
+    rd = os.path.join(d, "README.md")
+    txt = re.sub(r"(organs that exist\s*—\s*)\d+/\d+", r"\g<1>3/4", open(rd).read())
+    open(rd, "w").write(txt)
+    r = load_against(d).check_organs()
+    check("21. and a matching count passes", r.get("ok") is True, f"got: {r}")
+    shutil.rmtree(d)
+
+    r = load_against(REPO).check_organs()
+    check("22. the real zalcore --status runs without root and is checked",
+          "skipped" not in r and r.get("ok") is True, f"got: {r}")
+
+    def lib_root(skill_edit=None, lib_edit=None):
+        root = tempfile.mkdtemp()
+        for rel in ("skills/sasan-world-libraries/SKILL.md", "tools/libcheck.py"):
+            out = os.path.join(root, rel)
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            text = open(os.path.join(REPO, rel), encoding="utf-8").read()
+            edit = skill_edit if rel.endswith(".md") else lib_edit
+            if edit:
+                assert text.count(edit[0]) == 1, edit[0]
+                text = text.replace(*edit)
+            open(out, "w", encoding="utf-8").write(text)
+        return root
+
+    r = load_against(lib_root()).check_endpoints()
+    check("23. the endpoint lists match the endpoints libcheck calls, "
+          "with no network", "skipped" not in r and r.get("ok") is True, f"got: {r}")
+    r = load_against(lib_root(skill_edit=("Europeana, DOAJ", "DOAJ"))).check_endpoints()
+    check("24. an endpoint dropped from the skill's list is caught",
+          r.get("ok") is False, f"got: {r}")
+    r = load_against(lib_root(skill_edit=("The list:", "Those are:"))).check_endpoints()
+    check("25. a skill that no longer carries the list FAILS rather than skipping",
+          "skipped" not in r and r.get("ok") is False, f"got: {r}")
+    r = load_against(lib_root(lib_edit=(
+        ' ("ClinicalTrials v2",',
+        ' ("Zenodo", "https://zenodo.org/api/records?q=x&size=1", "hits"),\n'
+        ' ("ClinicalTrials v2",'))).check_endpoints()
+    check("26. an endpoint libcheck calls and the skill never names is caught",
+          r.get("ok") is False, f"got: {r}")
+
+    # 27-28: the privacy-claim check reads the IMAGE's firewall, not the
+    # repository. With both IPv6 controls deleted from the build it used to
+    # pass, because torwallcheck.py and mutate.py name them.
+    r = load_against(REPO).check_security_claims()
+    check("27. the real build's privacy claims are backed by its rules",
+          r.get("ok") is True, f"got: {r}")
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, "tools", "liveiso"))
+    build = open(os.path.join(REPO, "tools/liveiso/build_debian_live.sh"), encoding="utf-8").read()
+    stripped = re.sub(r"(?m)^.*(ip6tables|disable_ipv6).*\n", "", build)
+    open(os.path.join(d, "tools/liveiso/build_debian_live.sh"), "w", encoding="utf-8").write(stripped)
+    open(os.path.join(d, "tools/liveiso/torwallcheck.py"), "w").write("# ip6tables -P OUTPUT DROP, disable_ipv6\n")
+    r = load_against(d).check_security_claims()
+    check("28. 'fail closed' over an image with no IPv6 control fails, "
+          "however many OTHER files name the control",
+          r.get("ok") is False, f"got: {r}")
+    shutil.rmtree(d)
+
+    # 29-31: the N/M re-derivation check, found blind on 2026-12-07 by an
+    # agent audit of all 26 skills. It skipped EVERY claim in a skill that so
+    # much as named a root-only tool (skill-forge mentions verify.py as
+    # history: its 7/7 was never checked, the tool prints 9/9), and it only
+    # saw an N/M with "verified" within 40 characters after it (zal-os writes
+    # `deskmarker.py` (12/12); the tool prints 26/26).
+    def nm_root(skill_text, tool_text):
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "skills", "demo"))
+        os.makedirs(os.path.join(root, "tools", "liveiso"))
+        open(os.path.join(root, "skills", "demo", "SKILL.md"), "w").write(skill_text)
+        open(os.path.join(root, "tools", "demo_tool.py"), "w").write(tool_text)
+        open(os.path.join(root, "tools", "liveiso", "verify.py"), "w").write("import sys; sys.exit(77)\n")
+        return root
+    prints_9 = 'print("9/9 rules verified")\n'
+    r = load_against(nm_root("Run `tools/demo_tool.py`. **7/7 rules verified.** It once needed "
+                             "`tools/liveiso/verify.py`, which is history.\n", prints_9)).check_unsourced()
+    check("29. a stale N/M is caught even when the skill also names a root-only tool",
+          r.get("ok") is False and "7/7" in r.get("detail", ""), f"got: {r}")
+    r = load_against(nm_root("Tested apart: `tools/demo_tool.py` (7/7). Nothing else.\n",
+                             prints_9)).check_unsourced()
+    check("30. a stale N/M written as `tool.py` (N/M), with no 'verified', is caught",
+          r.get("ok") is False and "7/7" in r.get("detail", ""), f"got: {r}")
+    r = load_against(nm_root("Tested apart: `tools/demo_tool.py` (9/9). **9/9 rules verified.**\n",
+                             prints_9)).check_unsourced()
+    check("31. and a current one in both forms passes", r.get("ok") is True, f"got: {r}")
+
     print()
     if FAILS:
         print(f"{len(FAILS)} failed: " + ", ".join(FAILS))

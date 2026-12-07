@@ -147,6 +147,22 @@ def selftest() -> int:
     check("and no longer decides anything by matching text in the output",
           '*"SKIP"*' not in code)
 
+    # The interpreter floor, on the WHOLE real script: a stand-in "python"
+    # that is too old. It must stop before any suite runs, say what it found
+    # and what to do, and answer 77 -- it judged nothing. Without this the
+    # suite ran on a Mac's /usr/bin/python3 (3.7) and reported nine or ten
+    # failures that were all the same single fact.
+    old = os.path.join(d, "python-too-old")
+    with open(old, "w", encoding="utf-8") as fh:
+        fh.write('#!/bin/sh\ncase "$*" in *version_info*) exit 1;; esac\necho 3.7.0\n')
+    os.chmod(old, 0o755)
+    r = subprocess.run(["sh", RUNNER], capture_output=True, text=True, timeout=120,
+                       env=dict(os.environ, PYTHON=old))
+    check("an interpreter below the floor stops the suite with 77 and says so "
+          f"(exit {r.returncode})",
+          r.returncode == 77 and "3.9 or newer is required" in r.stdout
+          and "3.7.0" in r.stdout and " passed, " not in r.stdout)
+
     print(f"\n{sum(ok)}/{len(ok)} runner properties verified")
     return 0 if all(ok) else 1
 

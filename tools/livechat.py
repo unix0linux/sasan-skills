@@ -337,23 +337,81 @@ def selftest() -> int:
     # thing in this file no test protected: replacing `turns < a.max_turns`
     # with an unbounded loop survived the whole suite.
     #
-    # The first attempt at this test ran the loop and caught the mutant by
-    # HANGING. A hang is not a failure — in CI it looks like a stuck job, and a
-    # job that is killed at a timeout is not evidence of anything. So the bound
-    # is asserted against the source, statically, and nothing here executes an
-    # unbounded loop.
-    import inspect
-    src = inspect.getsource(cmd_start)
-    check("the bound is a variable, not a literal",
-          not re.search(r"while \w+ < \d", src))
-    check("the pause applies in dry runs too, so the stop path is reachable",
-          src.count("time.sleep(a.pause)") >= 2)
-    for exit_path in ('stopping["now"]', "os.path.exists(STOP)",
-                      "fails >= 2", "CONVERGED in res"):
-        check(f"the loop can still exit by: {exit_path}", exit_path in src)
+    # The exits, RUN rather than read. Until 2026-12-07 every exit path was
+    # checked as a string in inspect.getsource(cmd_start): a review disabled
+    # the stop entirely -- `if False and (stopping["now"] or
+    # os.path.exists(STOP)):` -- and "all livechat self-tests passed", because
+    # the words were still there. Neither the stop file nor Ctrl-C stopped a
+    # loop of two PAID models; only the turn budget did.
+    #
+    # That was static because the first behavioural attempt HUNG. It does not
+    # have to: the loop below always has a budget, so a broken exit runs to
+    # the budget and is counted, and a stand-in for call() says when each
+    # turn happened. Nothing reaches a network, and nothing waits.
+    def _drive(answer, max_turns=10, on_call=None, on_sleep=None, dry=False):
+        import tempfile, io, contextlib, time as _t
+        global ROOT, HOME, STOP, call
+        keep = (ROOT, HOME, STOP, call, _t.sleep,
+                signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
+        n = {"calls": 0, "sleeps": 0}
+        d = tempfile.mkdtemp()
+        env_set = [sd["env"] for sd in SIDES.values() if not os.environ.get(sd["env"])]
+        for e in env_set:
+            os.environ[e] = "selftest-not-a-key"
 
-    # The budget is the money guard. The three checks above are about shape,
-    # and shape is not the property: an earlier version asserted the exact
+        def fake_call(side, model, transcript, timeout=240):
+            n["calls"] += 1
+            if on_call:
+                on_call(n["calls"])
+            return answer(n["calls"])
+
+        def fake_sleep(*_a, **_k):
+            n["sleeps"] += 1
+            if on_sleep:
+                on_sleep(n["sleeps"])
+        try:
+            # HOME too. The earlier harness redirected ROOT and STOP but not
+            # HOME, so every selftest appended to tools/livechat/chat-selftest.md
+            # in the repository -- 174 turns by 2026-12-07 -- and each run
+            # CONTINUED the last one's transcript, so who spoke first depended
+            # on what the previous run had left behind.
+            ROOT, HOME, STOP = d, d, os.path.join(d, "STOP")
+            call, _t.sleep = fake_call, fake_sleep
+
+            class _A: pass
+            arg = _A(); arg.topic = "selftest"; arg.opening = None
+            arg.name = "selftest"; arg.max_turns = max_turns
+            arg.pause = 0; arg.dry_run = dry; arg.first = "claude"
+            with contextlib.redirect_stdout(io.StringIO()), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                rc = cmd_start(arg)
+            return rc, n["calls"], n["sleeps"]
+        finally:
+            ROOT, HOME, STOP, call, _t.sleep = keep[:5]
+            signal.signal(signal.SIGINT, keep[5]); signal.signal(signal.SIGTERM, keep[6])
+            for e in env_set:
+                os.environ.pop(e, None)
+
+    ok_turn = lambda i: {"answer": "an ordinary turn.", "tokens": 9}
+    touch_stop = lambda i: open(STOP, "w").close() if i == 2 else None
+    rc, calls, _ = _drive(ok_turn, on_call=touch_stop)
+    check(f"the stop file stops it after the turn in flight "
+          f"(stop at call 2 of a 10-call budget: {calls} calls)", calls == 2)
+    rc, calls, _ = _drive(ok_turn, on_call=lambda i: os.kill(os.getpid(), signal.SIGINT) if i == 2 else None)
+    check(f"Ctrl-C stops it after the turn in flight ({calls} calls)", calls == 2)
+    rc, calls, sleeps = _drive(ok_turn, dry=True, on_sleep=lambda i: open(STOP, "w").close() if i == 2 else None)
+    check(f"a dry run stops on the stop file too ({sleeps} turns, no paid call: {calls})",
+          sleeps == 2 and calls == 0)
+    rc, calls, _ = _drive(lambda i: {"error": "HTTP 500 from a stand-in"})
+    check(f"two failures in a row stop it with exit 1 (exit {rc}, {calls} calls)",
+          rc == 1 and calls == 2)
+    rc, calls, _ = _drive(lambda i: {"answer": ("agreed. " + CONVERGED) if i == 3 else "not yet.",
+                                     "tokens": 9})
+    check(f"convergence stops it ({calls} calls, converged on the 3rd)", calls == 3 and rc == 0)
+    rc, calls, _ = _drive(ok_turn, max_turns=6)
+    check(f"with no stop at all it ends at the budget, not past it ({calls} of 6)", calls == 6)
+
+    # The budget is the money guard, and shape is not the property: an earlier version asserted the exact
     # string "while turns < a.max_turns:" was present, and that assertion
     # passed on code that served TWICE the budget in paid calls, because the
     # error path continued the loop without counting the request the vendor had
@@ -388,8 +446,8 @@ def selftest() -> int:
             return _R({"choices": [{"message": {"content": txt}}],
                        "usage": {"total_tokens": 9}})
 
-        global ROOT, STOP
-        keep_root, keep_stop = ROOT, STOP
+        global ROOT, STOP, HOME
+        keep_root, keep_stop, keep_home = ROOT, STOP, HOME
         d = tempfile.mkdtemp()
         env_set = []
         for side in SIDES.values():
@@ -397,7 +455,7 @@ def selftest() -> int:
                 os.environ[side["env"]] = "sk-selftest-not-a-real-key"
                 env_set.append(side["env"])
         try:
-            ROOT, STOP = d, os.path.join(d, "STOP")
+            ROOT, HOME, STOP = d, d, os.path.join(d, "STOP")
             _u.urlopen, _t.sleep = _fake, lambda *a, **k: None
 
             class _A: pass
@@ -411,7 +469,7 @@ def selftest() -> int:
             return served["n"]
         finally:
             _u.urlopen, _t.sleep = real_open, real_sleep
-            ROOT, STOP = keep_root, keep_stop
+            ROOT, STOP, HOME = keep_root, keep_stop, keep_home
             for e in env_set: os.environ.pop(e, None)
 
     paid_mixed = _billed_calls([1, 0])

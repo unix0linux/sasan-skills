@@ -61,6 +61,38 @@ class OSTests(unittest.TestCase):
         zal._asha_validate = lambda m: ["bad kind"]
         self.assertFalse(zal.valid(msg)[0])
         zal._asha_validate = old
+
+    # A 2026-12-07 review: with tools/asha.py missing, zal.py set the validator
+    # to None and valid() returned (True, []) for EVERY message -- one with no
+    # sender, kind=GARBAGE -- and nothing said validation was off. A refusal
+    # to judge had become a positive verdict.
+    def test_no_validator_is_not_a_yes(self):
+        msg = dict(version="1.0", id="i1", mission="m", sender="a", recipient="b",
+                   kind="GARBAGE", body={}, evidence=[])
+        old, zal._asha_validate = zal._asha_validate, None
+        try:
+            ok, errs = zal.valid(msg)
+        finally:
+            zal._asha_validate = old
+        self.assertFalse(ok, "with no validator loaded, a message was accepted")
+        self.assertTrue(any("validator" in e for e in errs), errs)
+
+    def test_a_missing_asha_stops_the_import_and_names_it(self):
+        import shutil, subprocess, tempfile
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "tools", "zalos"))
+        here = os.path.dirname(os.path.abspath(__file__))
+        for f in ("zal.py", "ledger.py"):
+            shutil.copy(os.path.join(here, f), os.path.join(d, "tools", "zalos", f))
+        r = subprocess.run(
+            [sys.executable, "-I", "-c",
+             "import sys; sys.path.insert(0, sys.argv[1]); import zal",
+             os.path.join(d, "tools", "zalos")],
+            capture_output=True, text=True, timeout=60)
+        shutil.rmtree(d)
+        self.assertNotEqual(r.returncode, 0,
+                            "zal imported with no asha.py beside it, so it ran unvalidated")
+        self.assertIn("asha", r.stderr, "the failure must name what is missing")
     def test_predictions_recorded(self):
         r = zal.run("goal", self.m, zal.Model("demo"), agents=3, workers=2, confidence=0.6)
         self.assertEqual(len(r["predictions"]), 3)

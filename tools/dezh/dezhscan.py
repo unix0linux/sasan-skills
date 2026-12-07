@@ -27,6 +27,19 @@ exists: traffic and data recorded today can be decrypted the day one arrives.
 So the urgency of a finding depends on how long its secret must stay secret,
 and the report asks for that rather than inventing it.
 
+It reads PEM keys and certificates, the same in bare DER, OpenSSH private
+keys (whose public half names the algorithm even under a passphrase), and SSH
+public keys anywhere on a line, as known_hosts and authorized_keys write them.
+An encrypted PKCS#8 key or a PKCS#12 store is reported as an UNKNOWN key: it
+is certainly there, and its algorithm cannot be read from outside.
+
+Exit codes, three for three outcomes:
+  0  every file was examined and nothing critical was found
+  1  a critical (quantum-vulnerable) finding
+  3  nothing critical, but something was not examined -- unreadable, missing,
+     too large, a symlink -- or a key's algorithm could not be read.
+     NOT clean. (Not 2: argparse exits 2 for a usage error.)
+
   python3 -I tools/dezh/dezhscan.py PATH [PATH...]
   python3 -I tools/dezh/dezhscan.py --json PATH
   python3 -I tools/dezh/dezhscan.py --selftest
@@ -83,7 +96,27 @@ SYMMETRIC = {
 PQC_ALREADY = ("ML-KEM", "ML-DSA", "SLH-DSA", "Kyber", "Dilithium", "SPHINCS", "Falcon", "HQC")
 
 _PEM = re.compile(rb"-----BEGIN ([A-Z0-9 ]+)-----(.*?)-----END \1-----", re.S)
-_SSH_PUB = re.compile(rb"^(ssh-rsa|ssh-ed25519|ssh-dss|ecdsa-sha2-[a-z0-9-]+)\s+([A-Za-z0-9+/=]+)")
+# Anywhere on the line, not only at its start: known_hosts puts the host name
+# first and authorized_keys may put options first, and the anchored version
+# reported both files clean. The blob must look like an SSH blob (a 4-byte
+# length below 2^24 always encodes as "AAAA") AND name the same type inside
+# it, because the unanchored token alone matches prose -- "ssh-rsa keys
+# should be replaced" was reported as a critical RSA key.
+_SSH_PUB = re.compile(
+    rb"(?:^|\s)(ssh-rsa|ssh-ed25519|ssh-dss|ecdsa-sha2-[a-z0-9-]+)\s+(AAAA[A-Za-z0-9+/]+=*)")
+
+
+def _ssh_fields(blob: bytes, want: int):
+    """The first `want` length-prefixed fields of SSH wire format, or None."""
+    off, out = 0, []
+    while len(out) < want:
+        if off + 4 > len(blob):
+            return None
+        n = int.from_bytes(blob[off:off + 4], "big"); off += 4
+        if off + n > len(blob):
+            return None
+        out.append(blob[off:off + n]); off += n
+    return out, off
 
 
 # SSH key-type names, at module scope so the reachability check below can
@@ -91,32 +124,68 @@ _SSH_PUB = re.compile(rb"^(ssh-rsa|ssh-ed25519|ssh-dss|ecdsa-sha2-[a-z0-9-]+)\s+
 SSH_NAMES = {"ssh-rsa": "RSA", "ssh-ed25519": "Ed25519", "ssh-dss": "DSA"}
 
 
-def _ssh_algorithm(line: bytes):
-    m = _SSH_PUB.match(line.strip())
-    if not m:
+def _ssh_blob_algorithm(blob: bytes):
+    """(algorithm, bits, kind) from an SSH public key blob, or None."""
+    head = _ssh_fields(blob, 1)
+    if head is None:
         return None
-    kind = m.group(1).decode()
+    kind = head[0][0].decode("ascii", "replace")
     mapping = SSH_NAMES
     algo = mapping.get(kind) or ("ECDSA" if kind.startswith("ecdsa-") else None)
+    if algo is None:
+        return None
     bits = None
     if algo == "RSA":
-        try:
-            blob = base64.b64decode(m.group(2))
-            # SSH wire format: length-prefixed fields; the modulus is the third
-            off, fields = 0, []
-            while off + 4 <= len(blob) and len(fields) < 3:
-                n = int.from_bytes(blob[off:off + 4], "big"); off += 4
-                fields.append(blob[off:off + n]); off += n
-            if len(fields) == 3:
-                mod = fields[2].lstrip(b"\x00")
-                bits = len(mod) * 8
-        except (binascii.Error, ValueError):
-            bits = None
+        got = _ssh_fields(blob, 3)        # type, e, n
+        if got:
+            bits = len(got[0][2].lstrip(b"\x00")) * 8 or None
     elif algo == "Ed25519":
         bits = 256
     elif algo == "ECDSA":
-        bits = int(re.search(r"nistp(\d+)", kind).group(1)) if "nistp" in kind else None
+        m = re.search(r"nistp(\d+)", kind)
+        bits = int(m.group(1)) if m else None
     return algo, bits, kind
+
+
+def _ssh_algorithm(line: bytes):
+    m = _SSH_PUB.search(line)
+    if not m:
+        return None
+    try:
+        blob = base64.b64decode(m.group(2), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    got = _ssh_blob_algorithm(blob)
+    if got is None or got[2] != m.group(1).decode():
+        return None
+    return got
+
+
+def _openssh_private(body: bytes):
+    """(algorithm, bits, kind) from "BEGIN OPENSSH PRIVATE KEY", or None.
+
+    ssh-keygen's default output since OpenSSH 7.8, and the first version of
+    this scanner had no branch for it: the most common private key on any
+    machine was reported clean. The format stores the PUBLIC key in the clear
+    ahead of the encrypted private part, so even a passphrase-protected key
+    names its algorithm and size without the passphrase.
+    """
+    try:
+        raw = base64.b64decode(re.sub(rb"\s", b"", body))
+    except (binascii.Error, ValueError):
+        return None
+    magic = b"openssh-key-v1\x00"
+    if not raw.startswith(magic):
+        return None
+    rest = raw[len(magic):]
+    got = _ssh_fields(rest, 3)            # ciphername, kdfname, kdfoptions
+    if got is None:
+        return None
+    off = got[1]
+    if off + 4 > len(rest) or int.from_bytes(rest[off:off + 4], "big") < 1:
+        return None
+    pub = _ssh_fields(rest[off + 4:], 1)  # the first public key blob
+    return _ssh_blob_algorithm(pub[0][0]) if pub else None
 
 
 def _der_tlv(buf: bytes, i: int):
@@ -247,6 +316,9 @@ OIDS = {
 def _pem_algorithm(label: bytes, body: bytes):
     """Identify from the PEM label, and from the DER when the label is generic."""
     lab = label.decode()
+    if lab == "OPENSSH PRIVATE KEY":
+        got = _openssh_private(body)
+        return (got[0], got[1]) if got else (None, None)
     if "RSA" in lab:
         # Do NOT return the label alone. "BEGIN RSA PRIVATE KEY" is PKCS#1,
         # and an independent review found this early return losing the key
@@ -270,33 +342,98 @@ def _pem_algorithm(label: bytes, body: bytes):
             der = base64.b64decode(re.sub(rb"\s", b"", body))
         except (binascii.Error, ValueError):
             return None, None
-        oids = OIDS
-
-        best = (None, None)
-        for oid, who in oids.items():
-            if oid in der:
-                # a named curve is more specific than the generic EC OID
-                if who[1] is not None or best[0] is None:
-                    best = who
-        if best[0] == "RSA":
-            best = ("RSA", _rsa_bits_from_der(der))
-        return best
+        return _der_algorithm(der)
     return None, None
 
 
-def scan_file(path):
+def _is_whole_der(data: bytes):
+    """True when the file is exactly one DER SEQUENCE: a .der/.cer/.crt key or
+    certificate written without PEM armour, which every PEM-only branch above
+    reported as clean."""
+    if not data or data[0] != 0x30:
+        return False
+    t = _der_tlv(data, 0)
+    return t is not None and t[3] == len(data)
+
+
+PKCS12_OID = b"\x2a\x86\x48\x86\xf7\x0d\x01\x0c"
+
+
+def _der_algorithm(der: bytes):
+    """Identify a key or certificate from DER bytes by its algorithm OIDs."""
+    oids = OIDS
+    best = (None, None)
+    for oid, who in oids.items():
+        if oid in der:
+            # a named curve is more specific than the generic EC OID
+            if who[1] is not None or best[0] is None:
+                best = who
+    if best[0] == "RSA":
+        best = ("RSA", _rsa_bits_from_der(der))
+    if best[0] is None and _rsa_bits_from_der(der) and _is_pkcs1_rsa(der):
+        # A bare PKCS#1 key (`openssl rsa -outform DER`) carries no OID at
+        # all: it is just SEQUENCE { version, n, e, d, p, q, ... }.
+        best = ("RSA", _rsa_bits_from_der(der))
+    return best
+
+
+def _is_pkcs1_rsa(der: bytes):
+    """SEQUENCE of nine INTEGERs starting with version 0: RSAPrivateKey."""
+    t = _der_tlv(der, 0)
+    if t is None or t[0] != 0x30:
+        return False
+    body, i, n = der[t[1]:t[1] + t[2]], 0, 0
+    while i < len(body):
+        e = _der_tlv(body, i)
+        if e is None or e[0] != 0x02:
+            return False
+        if n == 0 and body[e[1]:e[1] + e[2]] != b"\x00":
+            return False
+        n, i = n + 1, e[3]
+    return n == 9
+
+
+def _unknown(path, what, where):
+    """A key that is certainly there and whose algorithm cannot be read.
+
+    Reported, never dropped: before, an encrypted PKCS#8 key matched no branch
+    and the file came back with no findings at all, i.e. clean. And never
+    given an algorithm, because a guessed one is worse than none.
+    """
+    return {"path": path, "algorithm": what, "bits": None, "where": where,
+            "severity": "unknown", "broken_by": None,
+            "replacement": "read it where the passphrase is held; the algorithm "
+                           "is not visible from outside"}
+
+
+def scan_file(path, limit=20_000_000):
     findings = []
     try:
         with open(path, "rb") as fh:
-            data = fh.read(4_000_000)
+            # The whole file, up to the same limit walk() enforces. This read
+            # stopped at 4 MB while walk() admitted files up to 20 MB, so a
+            # key past the first 4 MB was in a file counted as scanned.
+            data = fh.read(limit + 1)
     except OSError as e:
         return [{"path": path, "error": f"{type(e).__name__}: {e}"}]
+    if len(data) > limit:
+        return [{"path": path, "error": f"larger than {limit} bytes; not read in full"}]
 
     for m in _PEM.finditer(data):
+        label = m.group(1).decode()
+        if label == "ENCRYPTED PRIVATE KEY":
+            findings.append(_unknown(path, "encrypted private key (PKCS#8)",
+                                     f"PEM {label}"))
+            continue
         algo, bits = _pem_algorithm(m.group(1), m.group(2))
         if algo:
-            findings.append(_finding(path, algo, bits,
-                                     f"PEM {m.group(1).decode()}"))
+            findings.append(_finding(path, algo, bits, f"PEM {label}"))
+    if not findings and _is_whole_der(data):
+        algo, bits = _der_algorithm(data)
+        if algo:
+            findings.append(_finding(path, algo, bits, "DER"))
+        elif PKCS12_OID in data:
+            findings.append(_unknown(path, "PKCS#12 key store", "DER PKCS#12"))
     for line in data.splitlines():
         got = _ssh_algorithm(line)
         if got:
@@ -347,10 +484,30 @@ def _finding(path, algo, bits, where):
 
 SKIP_DIRS = {"__pycache__", ".git", "node_modules", ".pytest_cache"}
 
+EXIT_CRITICAL = 1
+EXIT_UNEXAMINED = 3
+
+
+def _exit_code(found, skipped):
+    """0 only when everything was examined and nothing critical was found.
+
+    It used to be 1 or 0, which is two states for three outcomes: an
+    unreadable file, a path that did not exist and an encrypted key all came
+    back 0, the same as a clean tree. 3 rather than 2, because argparse
+    already exits 2 for a usage error.
+    """
+    if any(f.get("severity") == "critical" for f in found):
+        return EXIT_CRITICAL
+    if skipped or any(f.get("severity") == "unknown" for f in found):
+        return EXIT_UNEXAMINED
+    return 0
+
 
 def walk(paths, limit=20_000_000):
     found, scanned, skipped = [], 0, []
     for root in paths:
+        if not os.path.lexists(root):
+            skipped.append((root, "does not exist")); continue
         if os.path.isfile(root):
             targets = [root]
         else:
@@ -368,8 +525,16 @@ def walk(paths, limit=20_000_000):
                     skipped.append((t, f"larger than {limit} bytes")); continue
             except OSError as e:
                 skipped.append((t, type(e).__name__)); continue
+            res = scan_file(t, limit)
+            errors = [r for r in res if r.get("error")]
+            if errors:
+                # Not examined, so not scanned. An unreadable file used to be
+                # counted as scanned with no findings: on a real system, run
+                # as a normal user, that is every host key in /etc/ssh.
+                skipped += [(t, r["error"]) for r in errors]
+                continue
             scanned += 1
-            found += scan_file(t)
+            found += res
     return found, scanned, skipped
 
 
@@ -559,6 +724,126 @@ def selftest() -> int:
     check("RSA-4096 is still critical — a bigger key does not help against Shor",
           any(r["severity"] == "critical" for r in r4))
 
+    # The formats a 2026-12-05 review found reported CLEAN -- "1 file
+    # scanned, 0 critical", exit 0 -- although each held an RSA key. Every
+    # one is generated here by the real tool that writes it in the wild.
+    def found_rsa(path, want_bits=2048):
+        return any(r.get("algorithm") == "RSA" and r.get("bits") == want_bits
+                   for r in scan_file(path))
+
+    have_keygen = shutil.which("ssh-keygen") is not None
+    # A missing tool is an unmet precondition, not a failed property. This
+    # used to be check("ssh-keygen is present", ...), so on a machine without
+    # it the selftest exited 1 -- and mutate.py's control then refused to
+    # start at all, making every mutation count unreproducible there. Said
+    # as a SKIP line, the way deskwiring reports its root-only check.
+    if not have_keygen:
+        print("  SKIP  the SSH formats: ssh-keygen is not installed here, so "
+              "no real OpenSSH key, known_hosts or authorized_keys was made")
+    if have_keygen:
+        def keygen(name, *extra):
+            return subprocess.run(
+                ["ssh-keygen", "-q", "-N", "", "-f", f"{d}/{name}", *extra],
+                capture_output=True, timeout=120).returncode == 0
+        if keygen("openssh_rsa", "-t", "rsa", "-b", "2048"):
+            check("the OpenSSH private key format, ssh-keygen's default, "
+                  "is read with its size", found_rsa(f"{d}/openssh_rsa"))
+            pub = open(f"{d}/openssh_rsa.pub").read().split()[:2]
+            kh = os.path.join(d, "known_hosts")
+            open(kh, "w").write("host.example " + " ".join(pub) + "\n")
+            check("a known_hosts line, where the key is not first on the line",
+                  found_rsa(kh))
+            ak = os.path.join(d, "authorized_keys")
+            open(ak, "w").write('command="ls",no-pty ' + " ".join(pub) + "\n")
+            check("an authorized_keys line with options before the key",
+                  found_rsa(ak))
+        if subprocess.run(["ssh-keygen", "-q", "-N", "secret", "-t", "rsa",
+                           "-b", "2048", "-f", f"{d}/openssh_locked"],
+                          capture_output=True, timeout=120).returncode == 0:
+            check("a passphrase-protected OpenSSH key still names its "
+                  "algorithm: the public half is stored in the clear",
+                  found_rsa(f"{d}/openssh_locked"))
+        if keygen("openssh_ed", "-t", "ed25519"):
+            check("an OpenSSH Ed25519 key is found",
+                  any(r.get("algorithm") == "Ed25519"
+                      for r in scan_file(f"{d}/openssh_ed")))
+    # X25519 and X448 public keys, as SubjectPublicKeyInfo (RFC 8410), built
+    # here byte by byte: LibreSSL cannot generate them, and a key-exchange
+    # key that was reported as nothing should not need a particular openssl
+    # to be tested. Codex found X25519 returning zero findings; adding its
+    # OID then crashed on X448, which was in no verdict table either.
+    for name, oid, n in (("X25519", b"\x2b\x65\x6e", 32), ("X448", b"\x2b\x65\x6f", 56)):
+        alg = b"\x30\x05\x06\x03" + oid
+        bitstr = b"\x03" + bytes([n + 1]) + b"\x00" + os.urandom(n)
+        spki = b"\x30" + bytes([len(alg) + len(bitstr)]) + alg + bitstr
+        pem = os.path.join(d, f"{name}.pub.pem")
+        with open(pem, "w") as fh:
+            fh.write("-----BEGIN PUBLIC KEY-----\n"
+                     + base64.b64encode(spki).decode() + "\n-----END PUBLIC KEY-----\n")
+        got = scan_file(pem)
+        check(f"an {name} public key is critical (saw "
+              f"{[(r.get('algorithm'), r.get('severity')) for r in got]})",
+              any(r.get("algorithm") == name and r.get("severity") == "critical"
+                  for r in got))
+
+    prose = os.path.join(d, "prose.txt")
+    open(prose, "w").write("Since OpenSSH 8.8 ssh-rsa signatures are disabled.\n"
+                           "ssh-rsa keys should be replaced.\n")
+    check("but prose that merely names ssh-rsa is not a key",
+          not any(r.get("algorithm") == "RSA" for r in scan_file(prose)))
+
+    if "rsa2048.pem" in made:
+        k = f"{d}/rsa2048.pem"
+        if sh("openssl", "req", "-new", "-x509", "-key", k, "-subj", "/CN=t",
+              "-days", "1", "-outform", "DER", "-out", f"{d}/cert.der"):
+            check("a DER certificate, which has no PEM armour, is read",
+                  found_rsa(f"{d}/cert.der"))
+        if sh("openssl", "rsa", "-in", k, "-outform", "DER", "-out", f"{d}/key.der"):
+            check("and so is a DER private key", found_rsa(f"{d}/key.der"))
+        if sh("openssl", "pkcs8", "-topk8", "-in", k, "-passout", "pass:x",
+              "-out", f"{d}/enc8.pem"):
+            enc = scan_file(f"{d}/enc8.pem")
+            check("an encrypted PKCS#8 key is reported as an unknown key, "
+                  "never as nothing", any(r.get("severity") == "unknown" for r in enc))
+            check("and is not given an algorithm it cannot read",
+                  not any(r.get("algorithm") in QUANTUM_BROKEN for r in enc))
+        if os.path.exists(f"{d}/cert.der") and sh(
+                "openssl", "req", "-new", "-x509", "-key", k, "-subj", "/CN=t",
+                "-days", "1", "-out", f"{d}/cert.pem") and sh(
+                "openssl", "pkcs12", "-export", "-inkey", k, "-in", f"{d}/cert.pem",
+                "-passout", "pass:x", "-out", f"{d}/store.p12"):
+            p12 = scan_file(f"{d}/store.p12")
+            check("a PKCS#12 key store, encrypted inside, is an unknown key "
+                  f"rather than nothing (saw {[r.get('algorithm') for r in p12]})",
+                  any(r.get("severity") == "unknown" for r in p12))
+        big = os.path.join(d, "big.txt")
+        with open(big, "wb") as fh:
+            fh.write(b"x" * 5_000_000 + b"\n" + open(k, "rb").read())
+        check("a key past the first 4 MB of a file is still found",
+              found_rsa(big))
+
+    # Not examined is not clean. A file that cannot be read, and a path that
+    # does not exist, were counted as scanned and exited 0.
+    gone = os.path.join(d, "no-such-dir")
+    f2, n2, s2 = walk([gone])
+    check("a path that does not exist is reported as not examined",
+          any(p == gone for p, _ in s2) and n2 == 0)
+    check("and that run does not exit as clean",
+          _exit_code(f2, s2) == EXIT_UNEXAMINED)
+    if os.geteuid() != 0 and "rsa2048.pem" in made:
+        locked = os.path.join(d, "locked.pem")
+        shutil.copy(f"{d}/rsa2048.pem", locked)
+        os.chmod(locked, 0)
+        f3, n3, s3 = walk([locked])
+        check("an unreadable file is not counted as scanned",
+              n3 == 0 and any(p == locked for p, _ in s3))
+        check("and does not exit as clean", _exit_code(f3, s3) == EXIT_UNEXAMINED)
+        os.chmod(locked, 0o600)
+    check("a critical finding still outranks anything unexamined",
+          _exit_code([{"severity": "critical"}], [("x", "y")]) == EXIT_CRITICAL)
+    check("and a run that examined everything and found nothing exits 0",
+          _exit_code([], []) == 0)
+
     # symmetric: the asymmetry of the two algorithms must survive
     cfg = os.path.join(d, "tls.conf")
     open(cfg, "w").write("Ciphers AES-256-GCM\nMACs SHA-512\nLegacy AES-128 and SHA-1\n")
@@ -608,32 +893,38 @@ def main() -> int:
 
     found, scanned, skipped = walk(a.paths)
     crit = [f for f in found if f.get("severity") == "critical"]
-    if a.json:
-        print(json.dumps({"scanned": scanned, "skipped": len(skipped),
-                          "critical": len(crit), "findings": found},
-                         ensure_ascii=False, indent=1))
-        return 1 if crit else 0
-    else:
-        weak = [f for f in found if f.get("severity") == "weakened"]
-        for f in found:
-            if f.get("error"):
-                print(f"  !! {f['path']}: {f['error']}"); continue
-            mark = {"critical": "!!", "weakened": " ~", "ok": " .",
-                    "post-quantum": " +"}.get(f["severity"], " ?")
-            bits = f" {f['bits']}-bit" if f.get("bits") else ""
-            print(f" {mark} {f['algorithm']}{bits}  {f['path']}")
-            print(f"      {f['where']}  ->  {f['replacement']}")
-        print()
-        print(f"{scanned} file(s) scanned, {len(skipped)} skipped, "
-              f"{len(crit)} critical, {len(weak)} weakened.")
-        if skipped:
-            print("Skipped files were NOT examined; the absence of a finding "
-                  "in them means nothing.")
+    unknown = [f for f in found if f.get("severity") == "unknown"]
     # The exit code is the only thing a script reads, so it must mean what the
     # report says. The first version checked a list that the --json branch had
     # already returned past, so a critical finding exited 0 in text mode: the
-    # fifth defect class, in a brand new tool, on its first run.
-    return 1 if crit else 0
+    # fifth defect class, in a brand new tool, on its first run. The second
+    # had two codes for three outcomes; see _exit_code.
+    rc = _exit_code(found, skipped)
+    if a.json:
+        print(json.dumps({"scanned": scanned, "critical": len(crit),
+                          "unknown": len(unknown),
+                          "not_examined": [{"path": p, "reason": why}
+                                           for p, why in skipped],
+                          "exit": rc, "findings": found},
+                         ensure_ascii=False, indent=1))
+        return rc
+    weak = [f for f in found if f.get("severity") == "weakened"]
+    for f in found:
+        mark = {"critical": "!!", "weakened": " ~", "ok": " .",
+                "post-quantum": " +"}.get(f["severity"], " ?")
+        bits = f" {f['bits']}-bit" if f.get("bits") else ""
+        print(f" {mark} {f['algorithm']}{bits}  {f['path']}")
+        print(f"      {f['where']}  ->  {f['replacement']}")
+    for p, why in skipped:
+        print(f"  -- NOT EXAMINED  {p}: {why}")
+    print()
+    print(f"{scanned} file(s) scanned, {len(skipped)} not examined, "
+          f"{len(crit)} critical, {len(unknown)} unknown, {len(weak)} weakened.")
+    if skipped or unknown:
+        print("Files not examined, and keys whose algorithm could not be read, "
+              "are not clean; the absence of a finding in them means nothing. "
+              f"Exit {EXIT_UNEXAMINED} says so.")
+    return rc
 
 
 if __name__ == "__main__":

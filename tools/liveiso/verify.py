@@ -7,6 +7,10 @@ marker to appear. An ISO that was never booted is a file, not a live CD.
   python3 verify.py [--iso path]      verify an existing ISO instead of building one
 """
 import argparse, os, re, shutil, subprocess, sys, tempfile
+# The repository root. --mode desk used REPO without ever defining it, so it
+# would have raised NameError after a full boot -- found by an agent audit on
+# 2026-12-07 reading the code, since no machine here can reach that branch.
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 MARKER = "MIRAS-LIVE-ISO-BOOT-OK"
 USERSPACE = "MIRAS-LIVE-USERSPACE-OK"

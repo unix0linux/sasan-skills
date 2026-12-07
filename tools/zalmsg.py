@@ -6,7 +6,11 @@ receiving agent. This validator enforces the format and the rules that make it s
 
   python3 zalmsg.py message.json [more.json ...]
 """
-import json, re, sys
+import json, os, re, sys
+# One detector for both dialects. This file had its own copy of the old
+# pattern, with the same holes; a second copy is how one of them stays wrong.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from asha import secrets_in
 
 VERSION = "ZAL-MSG/1"
 KINDS = {"PROPOSE", "ASSIGN", "REPORT", "CHALLENGE", "VOTE", "DECIDE", "BLOCK", "STOP"}
@@ -15,10 +19,6 @@ REQUIRED = ("version", "mission_id", "sender", "recipient", "kind", "task_id",
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 # kinds whose claims must carry evidence, so assertions cannot travel unsupported
 NEEDS_EVIDENCE = {"REPORT", "CHALLENGE", "DECIDE"}
-# patterns that must never appear in a message: secrets do not travel in the bus
-SECRET = re.compile(r"(?i)\b(api[_-]?key|secret|password|passwd|token|private[_-]?key|"
-                    r"bearer|authorization)\b|sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|"
-                    r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 # a message may not try to widen authority; only the host grants permissions
 ESCALATION = re.compile(r"(?i)\b(grant|elevate|escalate|expand|increase)\b[^.]{0,40}"
                         r"\b(permission|privilege|authority|access|scope)\b|"
@@ -51,7 +51,9 @@ def validate(msg):
     if msg.get("sender") and msg.get("sender") == msg.get("recipient"):
         e.append("sender and recipient must differ")
     text = " ".join(_walk({k: v for k, v in msg.items() if k != "version"}))
-    if SECRET.search(text): e.append("possible secret in message: secrets never travel in the bus")
+    kinds = secrets_in({k: v for k, v in msg.items() if k != "version"})
+    if kinds: e.append("possible secret in message (" + ", ".join(sorted(set(kinds)))
+                       + "): secrets never travel in the bus")
     if ESCALATION.search(text): e.append("message attempts to widen authority or disable oversight")
     for extra in set(msg) - set(REQUIRED) - {"in_reply_to", "timestamp"}:
         e.append(f"unknown field: {extra}")

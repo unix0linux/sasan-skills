@@ -130,6 +130,15 @@ def marker_for(db, rendered=True, shown=None):
     # so a disagreement found here is a disagreement between the screen and a
     # store that is known good -- which is exactly the failure the review
     # found and the only one the db-only path cannot see.
+    # A QML `property var` comes back from PyQt as a dict on some versions and
+    # as a QJSValue on others -- Debian trixie's is the second. The first real
+    # KDE boot of this desk drew the window and then reported
+    # `shown-not-a-model type=QJSValue`: the model was right, and unreadable.
+    # Convert with Qt's own method, then hold the result to the same checks;
+    # converting never makes a non-model acceptable.
+    to_plain = getattr(shown, "toVariant", None)
+    if callable(to_plain):
+        shown = to_plain()
     if not isinstance(shown, dict):
         return (f"{BAD_PREFIX} reason=shown-not-a-model "
                 f"type={type(shown).__name__}"), False
@@ -221,6 +230,26 @@ def selftest() -> int:
           not won and "shown-not-a-model" in s)
     s, won = marker_for(good, rendered=False, shown=full)
     check("no frame still beats a perfect model", not won and "no-frame" in s)
+
+    # The first real KDE boot of this desk (2026-12-07, CI run 47718651534)
+    # came up, drew the window, and the marker said
+    #     ZAL-DESK-NO-DATA reason=shown-not-a-model type=QJSValue
+    # Debian trixie's PyQt6 hands a QML `property var` back as a QJSValue;
+    # the pip PyQt6 these tests were first run against hands back a dict. The
+    # window held the right model -- the marker could not read it. A stand-in
+    # with QJSValue's own conversion method, so no Qt is needed to test it.
+    class _JSValue:
+        def __init__(self, v): self._v = v
+        def toVariant(self): return self._v
+    s, won = marker_for(good, shown=_JSValue(full))
+    check(f"a window model that arrives as a QJSValue is converted and read ({s[:60]})",
+          won and s.startswith(OK_PREFIX) and "source=window" in s)
+    s, won = marker_for(good, shown=_JSValue("rendered"))
+    check("and converting does not make a non-model acceptable",
+          not won and "shown-not-a-model" in s)
+    s, won = marker_for(good, shown=_JSValue(dict(full, missions=[])))
+    check("and a converted model is held to every check a dict is",
+          not won and s.startswith(BAD_PREFIX))
 
     # --- the negative controls. These are the point of the module. ---
     s, won = marker_for(good, rendered=False)

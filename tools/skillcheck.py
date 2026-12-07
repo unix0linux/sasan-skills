@@ -92,19 +92,8 @@ def _yaml_or_skip():
 
 def selftest():
     import tempfile
-    d = tempfile.mkdtemp(); r = []; skipped = []
+    d = tempfile.mkdtemp(); r = []
     def t(n, c): r.append((n, bool(c)))
-
-    # Without PyYAML no frontmatter can be parsed, so every check below that
-    # reads a skill is a precondition failure, not a defect. An independent
-    # review on such a machine got 4/9 here while the MAIN run skipped
-    # correctly -- the two answers were on opposite sides of that line in one
-    # file. The selftest now stops where the data stops.
-    import sys as _sys
-    if getattr(_sys.modules[__name__], "yaml", None) is None:
-        print("SKIP: PyYAML is not installed, so no frontmatter can be read. "
-              "Every check below would be a verdict on text never parsed.")
-        return 77
 
     # The no-PyYAML path, asserted on a machine that HAS PyYAML -- the branch
     # no test could reach was the branch that was wrong. It exited 0, so the
@@ -123,6 +112,15 @@ def selftest():
       code == 77)
     t("and says how to install it, rather than exiting quietly",
       "pyyaml" in buf.getvalue().lower())
+    if yaml is None:
+        # The rules below parse frontmatter, which needs PyYAML. Without it
+        # they used to be recorded as seven FAILED rules -- a precondition
+        # reported as a defect, the exact thing the 77 above exists to stop.
+        # Codex measured 4/9 on a machine without PyYAML. So the no-PyYAML
+        # path is still proved (above), and the rest is said to be unrun.
+        for n, ok in r: print(f"{n} | {'PASS' if ok else 'FAIL'}")
+        print("the validation rules themselves | SKIP (PyYAML is not installed)")
+        return 77 if all(ok for _, ok in r) else 1
     def w(sub, text):
         p = os.path.join(d, "skills", sub); os.makedirs(p, exist_ok=True)
         f = os.path.join(p, "SKILL.md"); open(f, "w", encoding="utf-8").write(text); return f
@@ -147,13 +145,13 @@ def selftest():
     for n, ok in r: print(f"{n.ljust(w2)} | {'PASS' if ok else 'FAIL'}")
     g = sum(1 for _, ok in r if ok)
     print(f"\n{g}/{len(r)} skill validation rules verified")
-    return g == len(r)
+    return 0 if g == len(r) else 1
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("path", nargs="?")
     ap.add_argument("--new"); ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.new: print(scaffold(a.new)); sys.exit(0)
-    if a.selftest or not a.path: sys.exit(0 if selftest() else 1)
+    if a.selftest or not a.path: sys.exit(selftest())
     _skip = _yaml_or_skip()
     if _skip is not None:
         sys.exit(_skip)

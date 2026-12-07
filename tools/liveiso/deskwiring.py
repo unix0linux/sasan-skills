@@ -42,6 +42,65 @@ import re
 import sys
 
 OK, BAD = "ok", "broken"
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# Where Debian trixie installs these, and which package installs each. Read
+# from packages.debian.org/trixie/amd64/<package>/filelist, not guessed. A
+# module the app imports that is missing from these tables is reported, not
+# passed: an unknown import is exactly the case this exists to stop.
+PYQT_DIR = "/usr/lib/python3/dist-packages/PyQt6"
+QML_DIR = "/usr/lib/x86_64-linux-gnu/qt6/qml"
+PYQT_PACKAGE = {"QtCore": "python3-pyqt6", "QtGui": "python3-pyqt6",
+                "QtQml": "python3-pyqt6.qtqml", "QtQuick": "python3-pyqt6.qtquick"}
+QML_PACKAGE = {"QtQuick": "qml6-module-qtquick",
+               "QtQuick.Controls": "qml6-module-qtquick-controls",
+               "QtQuick.Layouts": "qml6-module-qtquick-layouts"}
+
+
+def _pyqt_imports(src):
+    """PyQt6 modules a Python source imports, read from import lines only."""
+    mods = set(re.findall(r"(?m)^\s*(?:from|import)\s+PyQt6\.(\w+)", src))
+    for names in re.findall(r"(?m)^\s*from\s+PyQt6\s+import\s+([\w ,]+)", src):
+        mods.update(n.strip() for n in names.split(",") if n.strip())
+    return sorted(mods)
+
+
+def _qml_imports(src):
+    return sorted(set(re.findall(r"(?m)^\s*import\s+([A-Za-z][\w.]*)", src)))
+
+
+def build_script_problems(repo=REPO):
+    """Does the desk package list install what the desk app imports?
+
+    The image check below only runs against a BUILT root, and building one
+    needs Linux and root. This runs on any machine in milliseconds, against
+    the repository: the app's own imports, mapped to Debian packages, each of
+    which must appear in the desk profile's package list.
+    """
+    script = _read(repo, "tools/liveiso/build_debian_live.sh")
+    m = re.search(r'\[ "\$PROFILE" = desk \] && EXTRA="(.*?)"', script, re.S)
+    if not m:
+        return ["the desk package list was not found in build_debian_live.sh"]
+    listed = {p.strip() for p in m.group(1).replace("\\\n", "").split(",")
+              if p.strip()}
+    py = _pyqt_imports(_read(repo, "desk/zaldesk.py"))
+    qml = _qml_imports(_read(repo, "desk/zaldesk.qml"))
+    if not py:
+        return ["no PyQt6 import found in desk/zaldesk.py; nothing was checked"]
+    out = []
+    for mod in py:
+        pkg = PYQT_PACKAGE.get(mod)
+        if pkg is None:
+            out.append(f"PyQt6.{mod} has no known Debian package; add it to PYQT_PACKAGE")
+        elif pkg not in listed:
+            out.append(f"PyQt6.{mod} needs {pkg}, which the desk profile does not install")
+    for mod in qml:
+        pkg = QML_PACKAGE.get(mod)
+        if pkg is None:
+            out.append(f"QML {mod} has no known Debian package; add it to QML_PACKAGE")
+        elif pkg not in listed:
+            out.append(f"QML {mod} needs {pkg}, which the desk profile does not install")
+    return out
 
 
 def _read(root, path, default=""):
@@ -51,6 +110,44 @@ def _read(root, path, default=""):
             return fh.read()
     except OSError:
         return default
+
+
+def _resolve_in_root(root, path, hops=40):
+    """Resolve `path` the way the BOOTED image would, never touching the host.
+
+    os.path.realpath follows an absolute symlink such as
+    default.target -> /lib/systemd/system/graphical.target into the BUILD
+    HOST's /lib. On a Linux host that file happens to exist, so the check
+    passed; on a Mac it does not, so a correctly wired image failed. Either
+    way the verdict described the host, not the image -- the seventh class.
+    Every component is resolved here, so a merged-/usr link (/lib -> usr/lib)
+    inside the image is followed too. Returns the image path, or None if it
+    dangles or loops.
+    """
+    parts = [p for p in path.split("/") if p]
+    done = []
+    while parts:
+        if hops <= 0:
+            return None
+        part = parts.pop(0)
+        if part == ".":
+            continue
+        if part == "..":
+            if done:
+                done.pop()
+            continue
+        full = os.path.join(root, *done, part)
+        if os.path.islink(full):
+            hops -= 1
+            target = os.readlink(full)
+            if target.startswith("/"):
+                done = []
+            parts = [p for p in target.split("/") if p] + parts
+            continue
+        if not os.path.lexists(full):
+            return None
+        done.append(part)
+    return "/" + "/".join(done)
 
 
 def _passwd_users(root):
@@ -127,14 +224,34 @@ def checks(root):
         f"parent={parent!r}; tmpfiles owner={dirs.get(parent)!r}; "
         f"/run itself is root-owned 755, so a bare /run/... cannot work")
 
-    dt = os.path.join(root, "etc/systemd/system/default.target")
-    tgt = os.path.basename(os.path.realpath(dt)) if os.path.exists(dt) else None
+    real = _resolve_in_root(root, "/etc/systemd/system/default.target")
+    tgt = os.path.basename(real) if real else None
     say("the image boots to a graphical target", tgt == "graphical.target",
         f"default.target -> {tgt!r}")
 
     app = os.path.join(root, "opt/zal/desk/zaldesk.py")
     say("the desktop application is in the image", os.path.exists(app),
         f"/opt/zal/desk/zaldesk.py {'present' if os.path.exists(app) else 'ABSENT'}")
+
+    # The file being there is presence, the second class. It said nothing
+    # about whether the app could start, and it could not: the image shipped
+    # without PyQt6. So read what the app imports, from the copy IN THE IMAGE,
+    # and require every one of those modules to be installed there.
+    py = _pyqt_imports(_read(root, "/opt/zal/desk/zaldesk.py"))
+    absent = [m for m in py if not any(
+        f.startswith(m + ".") and f.endswith(".so")
+        for f in (os.listdir(os.path.join(root, PYQT_DIR.lstrip("/")))
+                  if os.path.isdir(os.path.join(root, PYQT_DIR.lstrip("/"))) else []))]
+    say("the Qt bindings the application imports are installed IN THE IMAGE",
+        bool(py) and not absent,
+        f"imports {py or 'NOTHING READABLE'}; missing {absent or 'none'}")
+
+    qml = _qml_imports(_read(root, "/opt/zal/desk/zaldesk.qml"))
+    gone = [q for q in qml if not os.path.exists(os.path.join(
+        root, QML_DIR.lstrip("/"), *q.split("."), "qmldir"))]
+    say("and the QML modules its window loads are installed",
+        bool(qml) and not gone,
+        f"imports {qml or 'NOTHING READABLE'}; missing {gone or 'none'}")
 
     return res
 
@@ -177,11 +294,33 @@ def _fixture(d, break_=None):
     if break_ != "no-tmpfiles":
         owner = "root" if break_ == "tmpfiles-root" else "zal"
         w("/etc/tmpfiles.d/zal-desk.conf", f"d /run/zal-desk 0775 {owner} {owner} -\n")
+    # Merged /usr, as Debian 13 ships it: /lib is a relative link to usr/lib,
+    # and the units live under /usr/lib. The graphical unit is left out for
+    # "target-missing": a default.target that dangles IN THE IMAGE is broken
+    # however healthy the build host's /lib is.
+    w("/lib", "", link="usr/lib")
+    w("/usr/lib/systemd/system/multi-user.target", "[Unit]\n")
+    if break_ != "target-missing":
+        w("/usr/lib/systemd/system/graphical.target", "[Unit]\n")
     w("/etc/systemd/system/default.target", "",
       link="/lib/systemd/system/"
            + ("multi-user.target" if break_ == "text-target" else "graphical.target"))
     if break_ != "no-app":
-        w("/opt/zal/desk/zaldesk.py", "# the application\n")
+        w("/opt/zal/desk/zaldesk.py",
+          "# the application\n" if break_ == "app-unreadable" else
+          "def main():\n"
+          "    from PyQt6.QtCore import QUrl\n"
+          "    from PyQt6.QtQml import QQmlApplicationEngine\n"
+          "    from PyQt6 import QtQuick  # noqa: F401\n")
+        w("/opt/zal/desk/zaldesk.qml",
+          "import QtQuick\nimport QtQuick.Controls\nApplicationWindow {}\n")
+    # What Debian installs for those imports, minus one thing per break.
+    for mod in ("QtCore", "QtGui", "QtQml", "QtQuick"):
+        if not (break_ == "no-pyqt-qml" and mod == "QtQml"):
+            w(f"{PYQT_DIR}/{mod}.abi3.so", "")
+    for q in ("QtQuick", "QtQuick/Controls"):
+        if not (break_ == "no-qml-controls" and q == "QtQuick/Controls"):
+            w(f"{QML_DIR}/{q}/qmldir", "module x\n")
     return d
 
 
@@ -218,12 +357,41 @@ def selftest() -> int:
         "no-tmpfiles": "the session user can write that path",
         "tmpfiles-root": "the session user can write that path",
         "text-target": "the image boots to a graphical target",
+        "target-missing": "the image boots to a graphical target",
         "no-app": "the desktop application is in the image",
+        # The one that was actually shipped: the app present, PyQt6 not.
+        "no-pyqt-qml":
+            "the Qt bindings the application imports are installed IN THE IMAGE",
+        "no-qml-controls": "and the QML modules its window loads are installed",
+        # And the vacuous pass: an app whose imports cannot be read must not
+        # count as one whose imports are all satisfied.
+        "app-unreadable":
+            "the Qt bindings the application imports are installed IN THE IMAGE",
     }
     for name, want in breaks.items():
         r = _fixture(os.path.join(base, name), break_=name)
         got = {n: v for n, v, _ in checks(r)}
         check(f"breaking {name!r} is caught by: {want}", got.get(want) == BAD)
+
+    # The build script, read from the repository itself rather than from a
+    # fixture: this is the line the 2026-12-05 defect lived in, and a check
+    # that only ever saw synthetic roots would not have caught it.
+    probs = build_script_problems()
+    check("the desk package list installs everything the desk app imports "
+          f"({'; '.join(probs) or 'nothing missing'})", not probs)
+    # And that check can fail: the same repository with one package dropped.
+    mini = os.path.join(base, "repo-without-qtqml")
+    for rel in ("tools/liveiso/build_debian_live.sh", "desk/zaldesk.py",
+                "desk/zaldesk.qml"):
+        text = _read(REPO, rel)
+        if rel.endswith(".sh"):
+            text = text.replace(",python3-pyqt6.qtqml", "")
+        os.makedirs(os.path.dirname(os.path.join(mini, rel)), exist_ok=True)
+        with open(os.path.join(mini, rel), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    dropped = build_script_problems(mini)
+    check("and a package list missing python3-pyqt6.qtqml is caught",
+          any("python3-pyqt6.qtqml" in p for p in dropped))
 
     # And the write itself, as a real unprivileged user. A check that reads a
     # tmpfiles.d line is a check on a CONFIGURATION; this one is the write.

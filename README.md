@@ -8,7 +8,7 @@
 
 **۲۶ اسکیل تخصصی برای Claude و ایجنت‌های هوش مصنوعی. چیزی که این مجموعه را جدا می‌کند پوشش نیست، آزمون‌پذیری است: هیچ ادعایی نمی‌مانَد مگر از آزمونی بگذرد که دیگری هم بتواند اجرایش کند.**
 
-26 expert agent skills for Claude and other AI agents. What separates this collection is not coverage but checkability: no claim survives in it unless a check someone else can run backs it. 45 test suites, one `./tools/run_all_tests.sh` away — and the number of them that PASS is a property of your machine, not of this repository: see the note below.
+26 expert agent skills for Claude and other AI agents. What separates this collection is not coverage but checkability: no claim survives in it unless a check someone else can run backs it. 48 test suites, one `./tools/run_all_tests.sh` away — and the number of them that PASS is a property of your machine, not of this repository: see the note below.
 
 هسته‌ی واحد: `miras` · نویسنده / Author: **Sasan** · مجوز / License: **MIT**
 
@@ -71,7 +71,7 @@ Six overlapping meta-layers were merged into one core. The unification was not a
 | `tools/liveiso/` | That a live ISO actually boots — four tiers, up to a Knoppix-style Debian root with LUKS persistence verified across a reboot |
 | `tools/zalmsg.py` · `tools/orchestra.py` | Legacy message dialect and task-graph governance — 22 tests |
 | `tools/bench.py` | Whether a change actually improved anything — 12 tests |
-| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 45 suites, one command |
+| `tools/run_all_tests.sh` | ZAL-TEST-SUITE: 48 suites, one command |
 | `tools/zalos/zalcore.py` | ZAL-CORE: boots to the operator interface, reports only organs that exist — 11/11 verified |
 | `tools/kaveh.py` | Structural analysis of a binary — format, ELF layout, real dependencies, entropy, 12 tests against readelf and ldd |
 | `tools/inventory.py` | Which components are implemented and which are only designed — the honest ratio |
@@ -130,13 +130,18 @@ One tree, one commit, **four different numbers**, measured by three independent 
 **چیزی که لازم دارید و هیچ‌جا نوشته نبود / What you need, which nothing documented:**
 
 ```bash
-python3 -m pip install astropy numpy sympy scipy cryptography pyyaml
+python3 tools/doctor.py                    # what this machine has, what it lacks, the exact commands
+python3 -m venv .venv && . .venv/bin/activate
+python -m pip install -r requirements.txt  # + -r requirements-desk.txt for the desk window (PyQt6)
+PYTHON=.venv/bin/python ./tools/run_all_tests.sh
 ```
+
+`tools/doctor.py` runs on any Python, including a Mac's `/usr/bin/python3` (3.7), and its first job is to say when that Python is too old — and to find a newer one already on the machine. `requirements.txt` is checked against the imports in `tools/` by the doctor's own selftest, so the list cannot drift from the code again. (This line used to read `pip install astropy numpy sympy scipy cryptography pyyaml`, which left out Pillow — so the logo pixel checks never ran — and PyQt6.)
 
 بدون `PyYAML`، ابزار `skillcheck.py` برای **هر ۲۶ اسکیل** «ایراد مرگ‌بار» گزارش می‌کند — که یک حکمِ غلط است، نه یک SKIP. این بدترین برخورد اول ممکن است و اصلاح شد.
 Without PyYAML, `skillcheck.py` reported a fatal issue for all 26 skills — a wrong verdict rather than a SKIP. That was the worst possible first impression, and it is fixed.
 
-Python 3.10 or newer. `tools/liveiso/verify.py` additionally needs `qemu-system-x86_64`, `grub-mkrescue` and `xorriso`.
+**Python 3.9 or newer** — measured, not assumed: `ast.unparse`, `math.comb` and builtin generics set the floor; CI tests 3.11 and 3.13, this was also run on 3.12. On an older interpreter `run_all_tests.sh` stops with one message and exit 77, instead of a page of failures. Building and booting the ISO is **Linux only** (root, `debootstrap`, `grub-mkrescue`, `xorriso`, `mksquashfs`, `qemu-system-x86_64`); `tools/doctor.py` names the packages for your system.
 
 ## نصب / Install
 
@@ -209,7 +214,7 @@ sasan-skills/
 ├── skills/
 │   └── <skill-name>/SKILL.md
 ├── tools/                      # every runnable tool and its tests
-│   ├── run_all_tests.sh        # ZAL-TEST-SUITE: one command, 45 suites
+│   ├── run_all_tests.sh        # ZAL-TEST-SUITE: one command, 48 suites
 │   ├── zalos/                  # ZAL-CORE, mission runtime, ANUSHE ledger
 │   ├── javidan/ · bench/ · autogenesis/ · kaveh_t/ · watch/ · liveiso/
 │   └── <tool>.py

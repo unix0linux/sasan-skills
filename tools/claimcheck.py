@@ -79,17 +79,34 @@ ALIASES = {
 
 
 def check_endpoints() -> dict:
-    rc, out = run(["tools/libcheck.py"])
-    if rc == 124 or not out.strip():
-        return {"name": "library endpoints: documented set vs a live run",
-                "skipped": f"libcheck.py did not complete ({out[:80]})"}
-    actual = set()
-    for line in out.splitlines():
-        if "|" not in line:
-            continue
-        cells = [c.strip() for c in line.split("|")]
-        if len(cells) >= 4 and cells[3].startswith("PASS"):
-            actual.add(ALIASES.get(cells[0].lower(), cells[0].lower()))
+    """The skill's endpoint lists against the endpoints libcheck.py CALLS.
+
+    This used to compare the skill's "stable" list against a LIVE run, and a
+    2026-12-05 measurement showed why that cannot be a gate: over 14 runs on
+    one day Crossref returned 429 twice and two endpoints failed 6 of 6.
+    Membership is the network's, not the repository's. That commit rewrote
+    the skill as variance and dropped the "**Stable ...**" header, and from
+    then on this check found nothing to read and reported SKIP, silently,
+    while the skill still said "claimcheck enforces this".
+
+    What CAN be checked deterministically, offline, in milliseconds: that the
+    two lists the skill publishes name exactly the endpoints the tool calls,
+    no more and no fewer, and that the counts in its header match the lists.
+    A skill that no longer carries the lists fails; it is not a precondition.
+    """
+    label = "library endpoints: the skill's lists vs what libcheck.py calls"
+    import ast
+    try:
+        tree = ast.parse(read("tools/libcheck.py"))
+        table = next(n.value for n in ast.walk(tree) if isinstance(n, ast.Assign)
+                     and any(getattr(t, "id", "") == "ENDPOINTS" for t in n.targets))
+        # literal_eval, not .value: a string node is ast.Str with .s before
+        # 3.8, and the first version of this crashed there.
+        called = {ALIASES.get(row[0].lower(), row[0].lower())
+                  for row in ast.literal_eval(table)}
+    except (OSError, SyntaxError, StopIteration, AttributeError, ValueError) as e:
+        return {"name": label, "ok": False,
+                "detail": f"could not read ENDPOINTS from tools/libcheck.py: {e}"}
 
     body = read("skills/sasan-world-libraries/SKILL.md")
 
@@ -105,27 +122,36 @@ def check_endpoints() -> dict:
                 out.add(ALIASES.get(n, n))
         return out
 
-    head = re.search(r"\*\*Stable[^(]*\((?P<n>\d+)/(?P<total>\d+)\):\*\*", body)
-    claimed = names(r"\*\*Stable[^:]*:\*\*(?P<list>.+?)\n")
-    # An endpoint may only be excused from the comparison if the skill itself
-    # declares it unstable. That declaration is the claim being checked.
-    volatile = names(r"\*\*Intermittent[^:]*:\*\*(?P<list>.+?)\n") or set()
-    if not claimed or not head:
-        return {"name": "library endpoints: documented set vs a live run",
-                "skipped": "no '**Stable ... (n/total):**' list found in the skill"}
-
-    label = "library endpoints: stable set vs a live run"
-    if len(claimed) != int(head.group("n")):
+    head = re.search(r"\*\*Mostly reliable[^(]*\((?P<n>\d+)/(?P<total>\d+)\)", body)
+    reliable = names(r"(?m)The list:\s*(?P<list>.+)$")
+    volatile = names(r"\*\*Intermittent[^:]*:\*\*(?P<list>.+?)\n")
+    missing = [what for what, got in (("the '**Mostly reliable ... (n/total)' header", head),
+                                      ("the 'The list:' line", reliable),
+                                      ("the '**Intermittent ...:**' line", volatile))
+               if not got]
+    if missing:
         return {"name": label, "ok": False,
-                "detail": f"the header says {head.group('n')} stable endpoints "
-                          f"but the list names {len(claimed)}"}
-    if len(claimed) + len(volatile) != int(head.group("total")):
+                "detail": "the skill no longer carries " + ", ".join(missing)
+                          + "; it still says claimcheck checks them"}
+    if reliable & volatile:
         return {"name": label, "ok": False,
-                "detail": f"stable {len(claimed)} + intermittent {len(volatile)} "
-                          f"does not reach the stated total of {head.group('total')}"}
-    ok, detail = compare_sets(claimed, actual - volatile)
-    return {"name": f"{label} ({len(volatile)} excused as intermittent)",
-            "ok": ok, "detail": detail}
+                "detail": "named as both reliable and intermittent: "
+                          + ", ".join(sorted(reliable & volatile))}
+    if len(reliable) != int(head.group("n")) or \
+            len(reliable) + len(volatile) != int(head.group("total")):
+        return {"name": label, "ok": False,
+                "detail": f"the header says {head.group('n')}/{head.group('total')}; "
+                          f"the lists name {len(reliable)} reliable and "
+                          f"{len(volatile)} intermittent"}
+    named = reliable | volatile
+    parts = []
+    if named - called:
+        parts.append("named in the skill, never called: " + ", ".join(sorted(named - called)))
+    if called - named:
+        parts.append("called by libcheck, never named: " + ", ".join(sorted(called - named)))
+    return {"name": f"{label} ({len(called)} called)", "ok": not parts,
+            "detail": "; ".join(parts) or f"{len(named)} named, {len(called)} called, "
+                                           "the same set"}
 
 
 # --- check 2: every published suite count, found rather than enumerated -------
@@ -277,8 +303,17 @@ def check_organs() -> dict:
     rc, out = run(["tools/zalos/zalcore.py", "--status"], timeout=120)
     m = re.search(r"(\d+)\s*/\s*(\d+)\s+organs active", out)
     if not m:
-        return {"name": "organ count: README vs zalcore.py",
-                "skipped": f"zalcore.py printed no organ total (rc={rc})"}
+        # A SKIP is an unmet precondition, which the tool says with 77. A tool
+        # that crashed has said nothing of the kind. This was a SKIP for every
+        # rc, and zalcore --status died with PermissionError on any machine
+        # without root, so the organ count went unchecked on every laptop.
+        if rc == 77:
+            return {"name": "organ count: README vs zalcore.py",
+                    "skipped": "zalcore.py --status reported SKIP (77)"}
+        last = (out.strip().splitlines() or ["no output"])[-1][:120]
+        return {"name": "organ count: README vs zalcore.py", "ok": False,
+                "detail": f"zalcore.py --status printed no organ total "
+                          f"(rc={rc}): {last}"}
     real = f"{m.group(1)}/{m.group(2)}"
     bad = [f"README.md says {c}" for c in
            re.findall(r"organs that exist\s*—\s*(\d+/\d+)\s*verified", read("README.md"))
@@ -328,6 +363,19 @@ def _selftest_numbers(relpath: str):
     return pairs, ints, out
 
 
+def _resolve_tool(name, tools_named):
+    """`deskmarker.py` written without its directory: find it under tools/."""
+    hit = next((t for t in tools_named if t == name or t.endswith("/" + name)), None)
+    if hit:
+        return hit
+    if os.path.exists(os.path.join(ROOT, "tools", name)):
+        return name
+    matches = [os.path.relpath(os.path.join(dp, f), os.path.join(ROOT, "tools"))
+               for dp, _, fs in os.walk(os.path.join(ROOT, "tools"))
+               for f in fs if f == os.path.basename(name)]
+    return matches[0] if len(matches) == 1 else name
+
+
 def check_unsourced() -> dict:
     offenders, skipped, closed = [], [], 0
     for d in sorted(os.listdir(os.path.join(ROOT, "skills"))):
@@ -337,21 +385,56 @@ def check_unsourced() -> dict:
         body = read(rel)
         if EXEMPT in body:
             continue
-        claims = re.findall(r"\b(\d+\s*/\s*\d+)\b[^.\n]{0,40}verified", body)
-        tools_named = re.findall(r"tools/([\w/]+\.(?:py|sh))", body)
-        if not claims:
+        # Each claim is tied to ITS tool -- the one named nearest before it
+        # in the same paragraph, or, for `tool.py` (N/M), the tool in the
+        # claim itself -- and only that tool is run. Until 2026-12-07 two
+        # shortcuts hid three stale numbers (an agent audit found them):
+        #   * every claim in a skill that merely NAMED a root-only tool was
+        #     skipped; skill-forge mentions verify.py as history, so its
+        #     "7/7 rules verified" was never checked (skillcheck prints 9/9);
+        #   * only "N/M ... verified" was read, and zal-os writes
+        #     `deskmarker.py` (12/12) -- the tool prints 26/26.
+        # Widening the first naively then compared the live-ISO skill's boot
+        # results (5/5, 7/7 ... from verify.py, which needs root and qemu)
+        # with torwallcheck's output and called them wrong: a claim must be
+        # judged against the tool that makes it, or skipped, never against a
+        # neighbour.
+        tool_rx = re.compile(r"tools/([\w/]+\.(?:py|sh))")
+        tools_named = tool_rx.findall(body)
+        found = [(m.group(1), m.start(1), None) for m in
+                 re.finditer(r"\b(\d+\s*/\s*\d+)\b[^.\n]{0,40}verified", body)]
+        for m in re.finditer(r"`(?:tools/)?([\w/.-]+\.(?:py|sh))`\s*\((\d+\s*/\s*\d+)\)", body):
+            found.append((m.group(2), m.start(2), _resolve_tool(m.group(1), tools_named)))
+        if not found:
             continue
         if not tools_named:
-            offenders.append(f"{d} claims {claims[0]} and names no tool")
+            offenders.append(f"{d} claims {found[0][0]} and names no tool")
             continue
-        if any(t.endswith(n) for t in tools_named for n in NEEDS_NETWORK + NEEDS_ROOT):
-            skipped.append(f"{d} (needs network or root)")
-            continue
-        # a claim is closed if ANY tool the skill names prints that exact pair
-        for claim in claims:
+
+        def cannot_run(t):
+            return t.endswith(".sh") or any(t.endswith(n) for n in NEEDS_NETWORK + NEEDS_ROOT)
+
+        for claim, pos, own in sorted(set(found), key=lambda x: x[1]):
+            if own is None:
+                # Every tool named earlier in the same paragraph: the claim
+                # is true if any of them prints it. Not the nearest one alone
+                # (agent-company names teamgen, then orchestra, then gives
+                # teamgen's 11/11), and never a tool from another paragraph.
+                para = body.rfind("\n\n", 0, pos)
+                candidates = list(dict.fromkeys(
+                    tool_rx.findall(body, para + 2 if para >= 0 else 0, pos)))
+                if not candidates:
+                    skipped.append(f"{d} ({claim}: names no tool in its own paragraph)")
+                    continue
+            else:
+                candidates = [own]
+            runnable = [t for t in candidates if not cannot_run(t)]
+            if not runnable:
+                skipped.append(f"{d} ({claim}: from {candidates[-1]}, needs network, root or Linux)")
+                continue
             want = claim.replace(" ", "")
             got_any, ran_any = False, False
-            for t in dict.fromkeys(tools_named):
+            for t in runnable:
                 res = _selftest_numbers(t)
                 if res is None:
                     continue
@@ -360,12 +443,16 @@ def check_unsourced() -> dict:
                     got_any = True
                     break
             if not ran_any:
-                skipped.append(f"{d} ({claim}: no tool it names would run)")
+                skipped.append(f"{d} ({claim}: {', '.join(runnable)} would not run)")
             elif got_any:
                 closed += 1
+            elif len(runnable) < len(candidates):
+                skipped.append(f"{d} ({claim}: not printed by {', '.join(runnable)}; it may come "
+                               f"from {', '.join(c for c in candidates if cannot_run(c))}, "
+                               "which needs network, root or Linux)")
             else:
-                offenders.append(f"{d} publishes {claim}, which none of "
-                                 f"{', '.join(sorted(set(tools_named)))} printed")
+                offenders.append(f"{d} publishes {claim}, which "
+                                 f"{', '.join(runnable)} did not print")
     detail = f"{closed} claim(s) traced to a tool that printed them"
     if skipped:
         detail += f"; not closed here: {'; '.join(skipped)}"
@@ -394,11 +481,14 @@ def check_security_claims() -> dict:
     how a guard becomes a lie in the other direction.
     """
     build = read("tools/liveiso/build_debian_live.sh")
-    repo_wide = "".join(
-        read(os.path.join(dp, f).replace(ROOT + os.sep, ""))
-        for dp, _, fs in os.walk(os.path.join(ROOT, "tools"))
-        for f in fs if f.endswith((".sh", ".py")))
-    have_v6 = "ip6tables -A" in repo_wide or "disable_ipv6" in repo_wide
+    # The script that goes INTO the image, and nothing else. This used to
+    # search every .sh and .py under tools/, and once torwallcheck.py and
+    # mutate.py named ip6tables and disable_ipv6 -- as a test and as a
+    # mutation -- the check passed with both controls deleted from the build:
+    # its evidence was the test that looks for the rule, not the rule.
+    wall = re.search(r"miras-torwall\" <<'F'\n(.*?)\nF\n", build, re.S)
+    wall = wall.group(1) if wall else ""
+    have_v6 = "ip6tables -P OUTPUT DROP" in wall or "disable_ipv6" in wall
     have_uid = 'echo 0' not in build.split("TOR_UID=")[1].splitlines()[0] \
         if "TOR_UID=" in build else True
 
