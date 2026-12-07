@@ -268,6 +268,14 @@ MUTATIONS = [
      '        return False, ["no validator is loaded, so this message cannot be accepted"]',
      "        return True, []",
      ["tools/zalos/test_zalos.py"]),
+    # A missing package is a precondition, not a failure, and not a pass.
+    # awaken_check crashed without astropy until 2026-12-07, which kept CI's
+    # no-packages job red on every run and the suite in that job never ran.
+    ("a missing package reads as a passing environment proof",
+     "tools/awaken_check.py",
+     "    sys.exit(77)\n",
+     "    sys.exit(0)\n",
+     ["tools/exitcheck.py"]),
     # This harness, judging itself. Both halves of the old rule: any non-zero
     # exit was "caught", and a mutant was never checked to parse.
     ("a mutant that crashes or skips is counted as caught again",

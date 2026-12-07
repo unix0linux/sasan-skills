@@ -68,7 +68,10 @@ def _count_tests(spec):
                 return None
             return len(ldr.getTestCaseNames(getattr(m, cls)))
         return ldr.loadTestsFromModule(m).countTestCases()
-    except Exception:
+    except (Exception, SystemExit):
+        # SystemExit too: a test file that exits while being LOADED (to skip
+        # on a missing package, say) is uncountable, not a reason for
+        # `zalcore --status` -- and everything that imports it -- to die.
         return None
     finally:
         if str(f.parent) in sys.path:

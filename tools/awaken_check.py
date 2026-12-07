@@ -1,5 +1,15 @@
 """ZAL::AWAKEN capability proof — reproduce KNOWN results before claiming new ones."""
-import astropy.units as u, astropy.constants as c, numpy as np, sympy as sp
+import sys
+# Without these packages nothing below can be computed, so nothing is judged:
+# exit 77, the code docs/EXIT-CODES.md gives to "a precondition was missing".
+# It used to die with a traceback, which the suite counted as a FAILED proof
+# of the environment -- and CI's no-packages job went red on it every run.
+try:
+    import astropy.units as u, astropy.constants as c, numpy as np, sympy as sp
+except ImportError as _e:
+    print(f"SKIP: {_e.name or _e} is not installed, so no physical result can be "
+          "reproduced here. Install astropy, numpy and sympy to run this proof.")
+    sys.exit(77)
 R=[]
 def chk(name, got, expect, tol, unit=""):
     err=abs(got-expect)/abs(expect)

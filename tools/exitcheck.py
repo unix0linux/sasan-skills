@@ -57,6 +57,7 @@ def main() -> int:
     shutil.copytree(ROOT, tree, ignore=shutil.ignore_patterns(
         ".git", "__pycache__", "*.pyc", "node_modules"))
     ok = []
+    unjudged = []
 
     def check(name, cond):
         ok.append(bool(cond))
@@ -67,6 +68,14 @@ def main() -> int:
         src = open(full, encoding="utf-8").read()
 
         r = _run([sys.executable, "-I", rel], tree)
+        if r.returncode == 77:
+            # The tool judged nothing here (a package it needs is missing), so
+            # its failure path cannot be judged either. Counting its 77 under
+            # "exits NON-ZERO when broken" would be the right verdict from the
+            # wrong cause; counting it as a failure is what kept CI's
+            # no-packages job red on every run. Named, and not counted.
+            unjudged.append(f"{rel}: " + (r.stdout or r.stderr).strip()[:120])
+            continue
         check(f"{rel} exits 0 when everything is right", r.returncode == 0)
 
         if old not in src:
@@ -84,6 +93,22 @@ def main() -> int:
 
     # The two tools fixed alongside awaken_check: an empty tree is a failure
     # they must report, and both used to report it with exit 0.
+    aw = os.path.join(tree, "tools", "awaken_check.py")
+    aw_src = open(aw, encoding="utf-8").read()
+    real = "import astropy.units as u, astropy.constants as c,"
+    if real in aw_src:
+        open(aw, "w", encoding="utf-8").write(aw_src.replace(
+            real, "import zal_no_such_package_anywhere.units as u, astropy.constants as c,", 1))
+        try:
+            r = _run([sys.executable, "-I", "tools/awaken_check.py"], tree)
+        finally:
+            open(aw, "w", encoding="utf-8").write(aw_src)
+        check("tools/awaken_check.py with a package missing judges nothing and says so: "
+              f"77 and SKIP, not a crash and not a pass (got {r.returncode})",
+              r.returncode == 77 and "SKIP" in r.stdout)
+    else:
+        check("tools/awaken_check.py: the import this check replaces still exists", False)
+
     empty = os.path.join(work, "empty")
     os.makedirs(os.path.join(empty, "skills"), exist_ok=True)
     for rel in ("tools/organ_audit.py", "tools/inventory.py"):
@@ -92,8 +117,11 @@ def main() -> int:
               r.returncode != 0)
 
     print()
+    for u in unjudged:
+        print(f"  SKIP  {u}")
     good = sum(ok)
-    print(f"{good}/{len(ok)} failure-exit properties verified")
+    print(f"{good}/{len(ok)} failure-exit properties verified"
+          + (f", {len(unjudged)} tool(s) not judged here" if unjudged else ""))
     if good != len(ok):
         print("A tool that prints FAIL and exits 0 is recorded as a passing "
               "suite. The runner reads the exit code and nothing else.")
