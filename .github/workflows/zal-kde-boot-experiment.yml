@@ -1,3 +1,44 @@
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zal-desk-iso
+          path: |
+            ${{ runner.temp }}/zal-desk.iso
+            evidence/iso-sha256.txt
+          compression-level: 0
+          if-no-files-found: error
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [min, live, plain, zalos, privacy]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y debian-archive-keyring debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools cpio zstd busybox-static linux-image-generic cryptsetup-bin
+      - name: Build ISO
+        env:
+          ZAL_PROFILE: ${{ matrix.profile }}
+        run: |
+          mkdir iso
+          case "$ZAL_PROFILE" in
+            min|live) sudo "tools/liveiso/build_$ZAL_PROFILE.sh" "$PWD/iso/zal-$ZAL_PROFILE.iso" ;;
+            *) sudo env PROFILE="$ZAL_PROFILE" SUITE=trixie tools/liveiso/build_debian_live.sh "$PWD/iso/zal-$ZAL_PROFILE.iso" ;;
+          esac
+          cd iso
+          sha256sum *.iso > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zal-${{ matrix.profile }}-iso
+          path: iso/
+          compression-level: 0
+          if-no-files-found: error
 name: ZAL KDE boot experiment
 on:
   push:
