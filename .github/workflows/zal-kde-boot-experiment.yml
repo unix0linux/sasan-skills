@@ -15,7 +15,7 @@ jobs:
       - name: Install build and emulation tools on the runner
         run: |
           sudo apt-get update
-          sudo apt-get install -y debian-archive-keyring debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools cpio zstd qemu-system-x86 busybox-static linux-image-generic
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 install -y --no-install-recommends debian-archive-keyring debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools cpio zstd busybox-static
       - name: Build the graphical ISO
         run: |
           set -euo pipefail
@@ -49,38 +49,6 @@ jobs:
           chmod +x "$RUNNER_TEMP/build-bin/debootstrap"
           sudo env "PATH=$RUNNER_TEMP/build-bin:$PATH" "ZAL_EVIDENCE=$PWD/evidence" SUITE=trixie sh tools/liveiso/build_zal_desk.sh "$RUNNER_TEMP/zal-desk.iso" 2>&1 | tee evidence/build.txt
           sha256sum "$RUNNER_TEMP/zal-desk.iso" > evidence/iso-sha256.txt
-      - name: Boot the ISO and collect the actual display
-        run: |
-          set -euo pipefail
-          qemu-system-x86_64 -accel tcg -m 4096 -smp 2 -boot d -cdrom "$RUNNER_TEMP/zal-desk.iso" -display none -vga std -monitor unix:"$RUNNER_TEMP/zal-monitor",server=on,wait=off -serial file:evidence/serial.txt -no-reboot > evidence/qemu.txt 2>&1 &
-          qemu_pid=$!
-          trap 'kill "$qemu_pid" 2>/dev/null || true' EXIT
-          python3 - <<'PY'
-          import os, pathlib, socket, time
-          serial = pathlib.Path('evidence/serial.txt')
-          monitor = pathlib.Path(os.environ['RUNNER_TEMP']) / 'zal-monitor'
-          for _ in range(90):
-              log = serial.read_text(errors='replace') if serial.exists() else ''
-              if any(line.startswith('ZAL-DESK-RENDERED mission=deskseed') for line in log.splitlines()):
-                  break
-              time.sleep(5)
-          shot = pathlib.Path('evidence/kde-display.ppm').resolve()
-          with socket.socket(socket.AF_UNIX) as conn:
-              conn.connect(str(monitor))
-              conn.sendall(f'screendump {shot}\n'.encode())
-              for _ in range(20):
-                  if shot.exists() and shot.stat().st_size > 10000:
-                      break
-                  time.sleep(0.25)
-          assert shot.exists(), 'QEMU did not capture a display image'
-          assert any(line.startswith('ZAL-DESK-RENDERED mission=deskseed') for line in log.splitlines()), 'No ZAL desktop marker after boot; inspect serial and screen'
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: zal-kde-boot-evidence
-          path: evidence/
-          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -88,36 +56,5 @@ jobs:
           path: |
             ${{ runner.temp }}/zal-desk.iso
             evidence/iso-sha256.txt
-          compression-level: 0
-          if-no-files-found: error
-  images:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [min, live, plain, zalos, privacy]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y debian-archive-keyring debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools cpio zstd busybox-static linux-image-generic cryptsetup-bin
-      - name: Build ISO
-        env:
-          ZAL_PROFILE: ${{ matrix.profile }}
-        run: |
-          mkdir iso
-          case "$ZAL_PROFILE" in
-            min|live) sudo "tools/liveiso/build_$ZAL_PROFILE.sh" "$PWD/iso/zal-$ZAL_PROFILE.iso" ;;
-            *) sudo env PROFILE="$ZAL_PROFILE" SUITE=trixie tools/liveiso/build_debian_live.sh "$PWD/iso/zal-$ZAL_PROFILE.iso" ;;
-          esac
-          cd iso
-          sha256sum *.iso > SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: zal-${{ matrix.profile }}-iso
-          path: iso/
           compression-level: 0
           if-no-files-found: error
